@@ -22,3 +22,43 @@ INFERRED = reasoning, not yet tested.
 
 Not yet known: lid/suspend behaviour, keyboard top-row key map, keyboard backlight, whether Google's kernel
 brings up this GPU.
+
+## Building
+
+Same as the Pixelbook (docs/BUILD.md), with the board selected and the Cuttlefish donor left out (its download
+endpoint returns 501, and this CPU does not need the baseline zlib it provides):
+
+```sh
+sudo env "PATH=$HOME/.cargo/bin:$PATH" HOME=$HOME SKIP_DONOR=1 BOARD=omnigul ./build.sh
+```
+
+Root is needed for the loop mount in `image/patch_oem.sh`. Output: `$WORK/gbrunch-work/omnigul.raw`.
+Builds on an arm64 Linux VM on Apple Silicon (Ubuntu 26.10 tested): the kernel cross-compiles with the distribution
+clang, and the x86 GRUB modules come from the amd64 archive (`dpkg --add-architecture amd64`, then
+`apt-get download grub-efi-amd64-bin:amd64` and `dpkg -x` it into `/`).
+
+Audio needs ChromeOS's SOF firmware and topology from the laptop, in `<inputs>/chromeos-omnigul/lib/firmware/intel/`
+(`sof/` and `sof-tplg/`). In ChromeOS's developer shell (VT2, user `chronos`) with a USB stick plugged in:
+`cp -rL /lib/firmware/intel/sof /lib/firmware/intel/sof-tplg /media/removable/<stick>/`.
+
+VERIFIED (first build, 2026-10-24): all 584 prebuilt modules in vendor_dlkm and system_dlkm match the rebuilt
+kernel's symbol versions (`kernel/check_crc.py`), except `rust_binder.ko`, as on the Pixelbook (the built-in C
+binder is used).
+
+## Writing the USB stick on macOS
+
+```sh
+diskutil list                              # find the stick, e.g. /dev/disk4 (external, physical)
+diskutil unmountDisk /dev/disk4
+sudo dd if=omnigul.raw of=/dev/rdisk4 bs=4m status=progress
+diskutil eject /dev/disk4
+```
+
+`rdisk` (raw device) is several times faster than `disk`. Check the disk number twice: dd overwrites whatever it is
+given.
+
+## Booting (RW_LEGACY)
+
+Power on with the stick plugged in. At the developer-mode screen press **CTRL+L**, then **Esc** at the
+MrChromebox/edk2 logo for the boot menu, and pick the USB stick. Never press Space on the developer-mode screen: it
+starts a wipe back to verified mode.
