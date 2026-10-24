@@ -16,6 +16,10 @@ export KBUILD_GENDWARFKSYMS_STABLE=1
 export LOCALVERSION=
 export KBUILD_BUILD_USER=gb KBUILD_BUILD_HOST=gb KBUILD_BUILD_TIMESTAMP="Thu Jan  1 00:00:00 UTC 2026" KBUILD_BUILD_VERSION=1
 MAKE=(make -C "$K" O="$O" ARCH=x86_64 LLVM=1)
+# arm64 build host (e.g. an Apple Silicon VM): host tools such as objtool and resolve_btfids include the system's
+# arm64 asm/ headers, which use __u128, alongside the tree's older tools/include/uapi/linux/types.h that lacks it.
+# Only programs that run on the build host are affected; the x86 kernel and its modules are unchanged.
+[ "$(uname -m)" = aarch64 ] && MAKE+=(HOSTCFLAGS="-D__u128=__uint128_t -D__s128=__int128_t")
 if command -v rustc >/dev/null; then
 	MAKE+=(RUSTC="$(command -v rustc)" BINDGEN="$(command -v bindgen)"
 	       RUST_LIB_SRC="$(rustc --print sysroot)/lib/rustlib/src/rust/library")
