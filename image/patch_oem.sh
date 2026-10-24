@@ -248,8 +248,9 @@ print("wrote fstab.android-desktop.disk")
 PY
 # 3a. a more useful logger: bigger budget (the 24 MiB default stopped the snapshots after ~10), more snapshots,
 #     bigger logcat ring (an error flood overwrote the first failure), plus input, emulation and ANR state.
-python3 - "$M" <<'PY'
-import pathlib, sys
+#     LOG_TOUCHPAD names the touchpad to trace by its input device name (default: the Pixelbook's 18D1:5028).
+LOG_TOUCHPAD="${LOG_TOUCHPAD:-18D1:5028}" python3 - "$M" <<'PY'
+import os, pathlib, sys
 p = pathlib.Path(sys.argv[1]) / "gbrunch-logger.sh"
 t = p.read_text()
 if "PIXELBOOK_LOGGER_EXTRAS" not in t:
@@ -281,7 +282,7 @@ if "PIXELBOOK_LOGGER_EXTRAS" not in t:
     capture "$n-cpufreq.txt" sh -c 'for c in /sys/devices/system/cpu/cpu[0-3]; do echo "$c $(cat $c/cpufreq/scaling_governor) cur=$(cat $c/cpufreq/scaling_cur_freq) max=$(cat $c/cpufreq/scaling_max_freq)"; done; for z in /sys/class/thermal/thermal_zone*; do echo "$z $(cat $z/type) $(cat $z/temp)"; done'
     if [ "$n" = 02 ] || [ "$n" = 10 ] || [ "$n" = 30 ]; then
         capture "$n-audio-log.txt" sh -c 'logcat -b all -d -v threadtime | grep -E " dras |AudioFlinger|audioserver|AudioPolicy|AlsaCard|tinyalsa" | tail -n 400'
-        capture "$n-sound.txt" sh -c 'ls -l /dev/snd; cat /proc/asound/cards /proc/asound/pcm; dmesg | grep -iE "avs|snd_|asoc|rt5663|rt5514|max98927|hdaudio" | tail -n 120'
+        capture "$n-sound.txt" sh -c 'ls -l /dev/snd; cat /proc/asound/cards /proc/asound/pcm; dmesg | grep -iE "avs|sof|snd_|asoc|rt5663|rt5514|rt5682|rt1015|max98927|hdaudio" | tail -n 120'
     fi
     if [ "$n" = 02 ] || [ "$n" = 22 ]; then
         capture "$n-features.txt" sh -c 'pm list features; dumpsys -t 5 bluetooth_manager | head -c 40000; dumpsys -t 5 wifip2p | head -c 20000'
@@ -297,7 +298,7 @@ if "PIXELBOOK_LOGGER_EXTRAS" not in t:
     # Keyboard: only keys that are not letters, digits, punctuation, space, enter, shift/ctrl/alt or keypad, so a
     # typed password never reaches the log; this is for finding what the function row sends.
     trace = """# PIXELBOOK_INPUT_TRACE
-tp=$(getevent -p 2>/dev/null | awk '/^add device/ {d=$4} /name:.*18D1:5028/ {print d; exit}')
+tp=$(getevent -p 2>/dev/null | awk '/^add device/ {d=$4} /name:.*LOG_TOUCHPAD/ {print d; exit}')
 if [ -n "$tp" ]; then
     ( getevent -lt "$tp" | head -c 12000000 > "$run/touchpad-events.txt" ) &
     echo "TOUCHPAD_TRACE $tp" >> "$status"
@@ -329,6 +330,7 @@ snapshots=10
 grep -q "gblog=full" /proc/cmdline 2>/dev/null && snapshots=60
 echo "SNAPSHOTS $snapshots" >> "$status"
 """
+    trace = trace.replace("LOG_TOUCHPAD", os.environ["LOG_TOUCHPAD"])
     loop = "for n in " + " ".join("%02d" % i for i in range(1, 61)) + "; do"
     assert loop in t, "snapshot loop not found"
     heavy = """

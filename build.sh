@@ -7,8 +7,9 @@
 #   WORK     work area, needs ~130 GB free             (default ~/googlebook-pixelbook)
 #   INPUTS   downloaded inputs, see scripts/fetch_inputs.sh (default $WORK/inputs)
 #   JOBS     parallel compile jobs                       (default: all CPUs)
+#   BOARD    eve (Pixelbook, default) or omnigul (Acer Chromebook Plus 515, docs/omnigul.md)
 #
-# Output: $WORK/gbrunch-work/eve.raw, a 28.7 GB disk image for a 32 GB USB stick (docs/INSTALL.md).
+# Output: $WORK/gbrunch-work/$BOARD.raw, a 28.7 GB disk image for a 32 GB USB stick (docs/INSTALL.md).
 # It contains Google's software: keep it for yourself, never publish it.
 set -euo pipefail
 # The build mounts disk images, which needs root. Run "sudo -i" first and build from that root shell.
@@ -19,6 +20,8 @@ INPUTS="${INPUTS:-$WORK/inputs}"
 GW="$WORK/gbrunch-work"
 K="$INPUTS/kernel/common"
 KOUT="$WORK/kernel-out"
+BOARD="${BOARD:-eve}"
+[ -f "$ROOT/image/build_${BOARD}_image.sh" ] || { echo "unknown BOARD: $BOARD"; exit 1; }
 CFG="$WORK/shipped.config"
 mkdir -p "$WORK" "$GW"
 
@@ -54,7 +57,7 @@ PY
 	mv "$CFG.part" "$CFG"
 fi
 
-bash "$ROOT/image/build_eve_image.sh" "$INPUTS" "$GW" "$K" "$KOUT" "$CFG"
+bash "$ROOT/image/build_${BOARD}_image.sh" "$INPUTS" "$GW" "$K" "$KOUT" "$CFG"
 echo
-echo "image: $GW/eve.raw"
-sha256sum "$GW/eve.raw"
+echo "image: $GW/$BOARD.raw"
+sha256sum "$GW/$BOARD.raw"
