@@ -12,6 +12,7 @@
 #   <inputs>/kernel/common/               AOSP kernel/common at the commit of the shipped 6.18.21-android17-5 kernel
 #   <inputs>/chromeos/lib/firmware/intel/avs/   Pixelbook audio DSP firmware (scripts/extract_chromeos_firmware.sh; see the note at the end)
 #
+# SKIP_DONOR=1 leaves out the Cuttlefish donor (only a baseline zlib for CPUs without AVX-VNNI).
 # Already present files are reused after their hash is checked; a hash that does not match stops the script.
 # Downloads: about 7.8 GB (recovery ZIP) + 1.2 GB (donor ZIP) + 0.3 GB (kernel source). Needs ~45 GB free.
 set -euo pipefail
@@ -89,6 +90,9 @@ fi
 ln -sfn "$(basename "$RAW")" "$LINK"
 
 say "AOSP Cuttlefish donor (16373615)"
+if [ "${SKIP_DONOR:-0}" = 1 ]; then
+	echo "skipped (SKIP_DONOR=1): libz stays Google's; the baseline zlib is only needed on CPUs without AVX-VNNI"
+else
 mkdir -p "$IN/donor"
 if [ ! -e "$IN/donor/super.raw" ]; then
 	DZ="$IN/donor/aosp_cf_img-16373615.zip"
@@ -118,6 +122,7 @@ PY
 	mv "$IN/donor/super.raw.part" "$IN/donor/super.raw"; rm -f "$IN/donor/super.img"
 fi
 [ -s "$IN/donor/super.raw" ]
+fi
 
 say "kernel/common $KERNEL_TAG"
 if [ "${ALLOW_LOCAL_KERNEL_TREE:-0}" = 1 ] && [ -d "$IN/kernel/common" ]; then
