@@ -12,3 +12,6 @@
 *.log
 __pycache__/
 *.pyc
+# raw chrome://system exports (contain serials and account identifiers)
+/About System.mhtml
+*.mhtml
