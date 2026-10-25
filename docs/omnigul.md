@@ -29,12 +29,13 @@ Same as the Pixelbook (docs/BUILD.md), with the board selected and the Cuttlefis
 endpoint returns 501, and this CPU does not need the baseline zlib it provides):
 
 ```sh
-sudo env "PATH=$HOME/.cargo/bin:$PATH" HOME=$HOME SKIP_DONOR=1 BOARD=omnigul ./build.sh
+sudo env "PATH=$HOME/.cargo/bin:$PATH" HOME=$HOME SKIP_DONOR=1 BOARD=omnigul KERNEL_LLVM=-21 ./build.sh
 ```
 
 Root is needed for the loop mount in `image/patch_oem.sh`. Output: `$WORK/gbrunch-work/omnigul.raw`.
-Builds on an arm64 Linux VM on Apple Silicon (Ubuntu 26.10 tested): the kernel cross-compiles with the distribution
-clang, and the x86 GRUB modules come from the amd64 archive (`dpkg --add-architecture amd64`, then
+Builds on an arm64 Linux VM on Apple Silicon (Ubuntu 26.10 tested): the kernel cross-compiles with clang 21
+(`apt install clang-21 lld-21 llvm-21`, selected by `KERNEL_LLVM=-21`; Ubuntu 26.10's default clang 22 does not
+match rustc 1.91.1's LLVM 21, see below), and the x86 GRUB modules come from the amd64 archive (`dpkg --add-architecture amd64`, then
 `apt-get download grub-efi-amd64-bin:amd64` and `dpkg -x` it into `/`).
 
 Audio needs ChromeOS's SOF firmware and topology from the laptop, in `<inputs>/chromeos-omnigul/lib/firmware/intel/`
@@ -44,6 +45,12 @@ Audio needs ChromeOS's SOF firmware and topology from the laptop, in `<inputs>/c
 VERIFIED (first build, 2026-10-24): all 584 prebuilt modules in vendor_dlkm and system_dlkm match the rebuilt
 kernel's symbol versions (`kernel/check_crc.py`), except `rust_binder.ko`, as on the Pixelbook (the built-in C
 binder is used).
+
+FIXED (first boot, 2026-10-25): "Android Setup keeps stopping" over a black desktop. The setup wizard crashed in
+`Bitmap.asShared()` because `/dev/ashmem` did not exist (`ashmem: Unable to stat ashmem device`). In this kernel
+ashmem is a Rust driver (`CONFIG_ASHMEM depends on RUST`), and the first build's `.config` had lost `CONFIG_RUST`:
+Kconfig drops an option silently when a dependency fails once, and `kernel/build.sh` reuses `.config`. It now
+refuses to build when the shipped configuration has `CONFIG_RUST` or `CONFIG_ASHMEM` and ours does not.
 
 ## Writing the USB stick on macOS
 
