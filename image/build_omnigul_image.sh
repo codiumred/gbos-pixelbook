@@ -95,12 +95,16 @@ print("initrd:", (W / "omnigul-initrd.gz").stat().st_size, "bytes; first-stage m
 PY
 
 # 4. kernel command line: gbrunch's, minus the PC serial console and boot_part_uuid (set by the menu at boot, see
-#    build_eve_image.sh), plus: the Cr50 TPM kept away from Google's userland as on EVE (ChromeOS owns it), and
-#    isa_emu=profile so the kernel log shows whether anything still traps.
+#    build_eve_image.sh), plus: the Cr50 TPM kept away from Google's userland as on EVE (ChromeOS owns it),
+#    isa_emu=profile so the kernel log shows whether anything still traps, and the audio DSP given to SOF.
+#    Google's vendor_dlkm has both Intel DSP drivers; on the first boot ueventd loaded snd-soc-avs first, which bound
+#    the DSP (8086:51ca) and failed on intel/avs/adl/dsp_basefw.bin, leaving no sound card. ChromeOS runs this board
+#    on SOF: snd_intel_dspcfg.dsp_driver=3 selects it and snd_soc_avs is not loaded at all (the reverse of EVE's
+#    dsp_driver=4).
 BASE="$(sed -E 's/ ?console=ttyS0,115200//; s/ ?earlycon=[^ ]+//; s/ ?androidboot\.boot_part_uuid=[^ ]+//' "$W/gbrunch-cmdline.txt")"
 UUID0="$(grep -o 'androidboot\.boot_part_uuid=[^ ]*' "$W/gbrunch-cmdline.txt" | cut -d= -f2)"
-BL="tpm,tpm_tis_core,tpm_tis,tpm_tis_spi,tpm_tis_i2c_cr50,cros_ec_debugfs"
-COMMON="$BASE intel_iommu=igfx_off firmware_class.path=/vendor/firmware isa_emu=profile"
+BL="tpm,tpm_tis_core,tpm_tis,tpm_tis_spi,tpm_tis_i2c_cr50,cros_ec_debugfs,snd_soc_avs"
+COMMON="$BASE intel_iommu=igfx_off firmware_class.path=/vendor/firmware isa_emu=profile snd_intel_dspcfg.dsp_driver=3"
 DEV="$COMMON module_blacklist=$BL"
 # safe mode keeps the audio DSP driver from loading at all (module_blacklist is one list: the last one given wins)
 SAFE="$COMMON module_blacklist=$BL,snd_sof_pci_intel_tgl"
