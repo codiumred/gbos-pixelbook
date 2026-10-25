@@ -12,6 +12,7 @@
 #   - Wi-Fi/Bluetooth firmware for the AX211 (CNVi) and its Bluetooth (8087:0033)
 #   - audio is SOF, and Google's vendor_dlkm already has every driver (snd-sof-pci-intel-tgl, sof_rt5682,
 #     rt5682s, rt1015p); only the DSP firmware and topology are added, from the owner's ChromeOS
+#   - its own audio HAL routing (audio/sof_omnigul: same card name as Google's Lenovo, different PCM numbers)
 #   - no Pixelbook pieces: no AVS module or options, no pbmixer, no baseline zlib, no EVE key layout, no
 #     DPCD backlight option
 #   - no internal installer yet: the disk is NVMe, not eMMC, and the installer initramfs copies the build host's
@@ -201,7 +202,6 @@ else
 	echo "NOTE: $SOFSRC/sof-tplg/sof-rpl-rt1019-rt5682.tplg missing: the image will have no audio firmware"
 fi
 
-# 6c. SELinux: the same rules as EVE (policy/rules.txt) on top of gbrunch's derived vendor policy
 CFGLBL="u:object_r:vendor_configs_file:s0"
 mkdir -p "$B/vcfg"
 extract_vendor() {	# <path in vendor> <output file>, read from the GBVENDOR partition of the image being built
@@ -210,6 +210,21 @@ extract_vendor() {	# <path in vendor> <output file>, read from the GBVENDOR part
 	[ -n "$off" ] || { echo "GBVENDOR not found"; return 1; }
 	dump.erofs --offset="$off" --cat --path="$1" "$W/omnigul.raw" > "$2"
 }
+
+# 6c. audio HAL configuration. Google's audio_default.xml already names a card "sof-rt5682" (the Lenovo's), so dras
+#     would pick the Lenovo's routing, whose PCM numbers differ from this board's (speaker and headset swapped, HDMI
+#     offset). The replacement points the same card name at audio/sof_omnigul; the volume curves stay Google's.
+#     The files are also placed at dras's fixed fallback paths, as on EVE (see build_eve_image.sh).
+extract_vendor /etc/audio/sof-rt5682_alc5682ivs_tas2563/volume_curves.xml "$B/vcfg/volume_curves.xml"
+ARGS+=("etc/data/hal_configs/audio_default.xml=$HERE/audio/audio_default.omnigul.xml:$CFGLBL"
+	"etc/audio/sof_omnigul/audio_config.xml=$HERE/audio/sof_omnigul/audio_config.xml:$CFGLBL"
+	"etc/audio/sof_omnigul/mixer_paths.xml=$HERE/audio/sof_omnigul/mixer_paths.xml:$CFGLBL"
+	"etc/audio/sof_omnigul/volume_curves.xml=$B/vcfg/volume_curves.xml:$CFGLBL"
+	"etc/audio_config.xml=$HERE/audio/sof_omnigul/audio_config.xml:$CFGLBL"
+	"etc/mixer_paths.xml=$HERE/audio/sof_omnigul/mixer_paths.xml:$CFGLBL"
+	"etc/volume_curves.xml=$B/vcfg/volume_curves.xml:$CFGLBL")
+
+# 6d. SELinux: the same rules as EVE (policy/rules.txt) on top of gbrunch's derived vendor policy
 TOOL="$B/extend-vendor-policy"
 [ -x "$TOOL" ] || bash "$HERE/policy/build_policy_tool.sh" "$TOOL" "$IN/gbrunch"
 extract_vendor /etc/selinux/precompiled_sepolicy "$B/vcfg/precompiled_sepolicy.in"
@@ -226,8 +241,10 @@ python3 "$IMG/vendor_overlay.py" "$W/omnigul.raw" "$B/vendor" "${ARGS[@]}"
 python3 "$IMG/grow_userdata.py" "$W/omnigul.raw" --gib "${USERDATA_GIB:-8}"
 
 # 8. compatibility partition: no AICore model copy, /data in RAM (EVE_DATA=ram, default) or on disk, logger with
-#    this board's touchpad in its input trace. No overlay files: nothing is bind-mounted over system files here.
-rm -rf "$B/oemfiles"; mkdir -p "$B/oemfiles"
+#    this board's touchpad in its input trace. The only overlay file is the audio safe-mode placeholder, which
+#    androidboot.gbaudio=0 bind-mounts over /vendor/etc/audio_config.xml (patch_oem.sh), as on EVE.
+rm -rf "$B/oemfiles"; mkdir -p "$B/oemfiles/vendor/etc"
+install -m 0644 "$HERE/audio/audio_config.off.xml" "$B/oemfiles/vendor/etc/audio_config.xml"
 LOG_TOUCHPAD="06CB:91D5" EVE_FW_DIR="$B/vfw" EVE_OVERLAY_DIR="$B/oemfiles" bash "$IMG/patch_oem.sh" "$W/omnigul.raw" "${EVE_DATA:-ram}"
 OFF="$(sfdisk -d "$W/omnigul.raw" | awk -F'[=, ]+' '/type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B/ {for(i=1;i<=NF;i++) if($i=="start") print $(i+1)*512}')"
 [ -n "$OFF" ] || { echo "EFI system partition not found"; exit 1; }

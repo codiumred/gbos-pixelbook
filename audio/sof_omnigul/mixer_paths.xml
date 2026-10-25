@@ -1,0 +1,46 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!--
+  OMNIGUL mixer settings. Google's sof-rt5682 file (Lenovo ruby) drives the same headset codec (ALC5682I-VS =
+  rt5682s), so its codec defaults are kept. Removed: the TAS2563 amplifier and Dolby (DAX) controls and the digital
+  mic switches, none of which exist here (the mics reach the DSP directly). The speaker path switches the two rt1019
+  outputs, whose control names are this laptop's (ChromeOS "alsa controls"). Untested on hardware.
+-->
+<mixer enum_mixer_numeric_fallback="true">
+	<ctl name="Headphone Jack Switch" value="0" />
+	<ctl name="Stereo1 DAC MIXL DAC L1 Switch" value="0" />
+	<ctl name="Stereo1 DAC MIXR DAC R1 Switch" value="0" />
+	<ctl name="Stereo1 ADC L Mux" value="0" />
+	<ctl name="STO1 ADC Capture Switch" value="1 1" />
+	<ctl name="RECMIX1L CBJ Switch" value="1" />
+	<ctl name="IF1 01 ADC Swap Mux" value="2" />
+	<ctl name="CBJ Boost Volume" value="16" />
+	<ctl name="Stereo1 ADC L1 Mux" value="1" />
+	<ctl name="Stereo1 ADC R1 Mux" value="1" />
+	<ctl name="Stereo1 ADC MIXL ADC2 Switch" value="0" />
+	<ctl name="Stereo1 ADC MIXR ADC2 Switch" value="0" />
+	<ctl name="Stereo1 ADC MIXL ADC1 Switch" value="1" />
+	<ctl name="Stereo1 ADC MIXR ADC1 Switch" value="1" />
+	<ctl name="DAC1 Playback Volume" value="122 122" />
+	<ctl name="Headset Mic Switch" value="0" />
+	<ctl name="Left Spk Switch" value="0" />
+	<ctl name="Right Spk Switch" value="0" />
+	<path name="Headphone">
+		<ctl name="Headphone Jack Switch" value="1" />
+		<ctl name="Stereo1 DAC MIXL DAC L1 Switch" value="1" />
+		<ctl name="Stereo1 DAC MIXR DAC R1 Switch" value="1" />
+	</path>
+	<path name="InternalMic" />
+	<path name="Mic">
+		<ctl name="Headset Mic Switch" value="1" />
+	</path>
+	<path name="Speaker">
+		<ctl name="Left Spk Switch" value="1" />
+		<ctl name="Right Spk Switch" value="1" />
+	</path>
+	<path name="HDMI1" />
+	<path name="HDMI2" />
+	<path name="HDMI3" />
+	<path name="HDMI4" />
+	<path name="SCOLineOut" />
+	<path name="SCOLineIn" />
+</mixer>

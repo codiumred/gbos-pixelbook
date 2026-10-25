@@ -16,3 +16,5 @@ __pycache__/
 /About System.mhtml
 *.mhtml
 .DS_Store
+# ChromeOS files copied off a device (not redistributable)
+/omnigul/

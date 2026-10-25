@@ -1,0 +1,4 @@
+<AudioConfiguration>
+  <soundcard>sof-rt5682</soundcard>
+  <audio-config-dir>sof_omnigul</audio-config-dir>
+</AudioConfiguration>

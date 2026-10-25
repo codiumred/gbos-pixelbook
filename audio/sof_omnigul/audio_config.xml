@@ -1,0 +1,67 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!--
+  Acer Chromebook Plus 515 (OMNIGUL) audio routing for Google's dras HAL. One SOF card, "sof-rt5682" (ALSA id
+  sofrt5682): rt5682s headset codec, rt1019 speaker amplifiers (GPIO-enabled, no volume of their own) and the DSP's
+  digital microphones. The PCM numbers are this laptop's, from /proc/asound/pcm under ChromeOS (topology
+  sof-rpl-rt1019-rt5682.tplg); Google's own sof-rt5682 config (Lenovo ruby) numbers them differently:
+    0 Speakers   1 Headset (playback and headset mic)   2-5 HDMI1-4   6 EchoRef   7 Bluetooth   99 DMIC
+  Untested on hardware.
+-->
+<audio_config>
+	<SoundCardName>hw:sofrt5682</SoundCardName>
+	<HiFi>
+		<Speaker>
+			<PlaybackPCM>hw:sofrt5682,0</PlaybackPCM>
+			<DSPLatency>0</DSPLatency>
+		</Speaker>
+		<Headphone>
+			<PlaybackPCM>hw:sofrt5682,1</PlaybackPCM>
+			<PlaybackMixerElem>DAC1</PlaybackMixerElem>
+			<JackDev>sof-rt5682 Headset Jack</JackDev>
+			<JackSwitch>2</JackSwitch>
+			<DSPLatency>0</DSPLatency>
+		</Headphone>
+		<Mic>
+			<CapturePCM>hw:sofrt5682,1</CapturePCM>
+			<CaptureMixerElem>Headset Mic</CaptureMixerElem>
+			<JackDev>sof-rt5682 Headset Jack</JackDev>
+			<DSPLatency>0</DSPLatency>
+		</Mic>
+		<InternalMic>
+			<CapturePCM>hw:sofrt5682,99</CapturePCM>
+			<CaptureChannelMap>
+				<FL>0</FL>
+				<FR>1</FR>
+			</CaptureChannelMap>
+			<!-- the value Google uses for the Lenovo's digital mics; this board's real figure is unknown -->
+			<IntrinsicSensitivity>-2600</IntrinsicSensitivity>
+			<DSPLatency>0</DSPLatency>
+		</InternalMic>
+		<HDMI1>
+			<PlaybackPCM>hw:sofrt5682,2</PlaybackPCM>
+			<JackDev>sof-rt5682 HDMI/DP,pcm=2</JackDev>
+			<PlaybackChannels>2</PlaybackChannels>
+		</HDMI1>
+		<HDMI2>
+			<PlaybackPCM>hw:sofrt5682,3</PlaybackPCM>
+			<JackDev>sof-rt5682 HDMI/DP,pcm=3</JackDev>
+			<PlaybackChannels>2</PlaybackChannels>
+		</HDMI2>
+		<HDMI3>
+			<PlaybackPCM>hw:sofrt5682,4</PlaybackPCM>
+			<JackDev>sof-rt5682 HDMI/DP,pcm=4</JackDev>
+			<PlaybackChannels>2</PlaybackChannels>
+		</HDMI3>
+		<HDMI4>
+			<PlaybackPCM>hw:sofrt5682,5</PlaybackPCM>
+			<JackDev>sof-rt5682 HDMI/DP,pcm=5</JackDev>
+			<PlaybackChannels>2</PlaybackChannels>
+		</HDMI4>
+		<SCOLineOut>
+			<PlaybackPCM>hw:sofrt5682,7</PlaybackPCM>
+		</SCOLineOut>
+		<SCOLineIn>
+			<CapturePCM>hw:sofrt5682,7</CapturePCM>
+		</SCOLineIn>
+	</HiFi>
+</audio_config>
