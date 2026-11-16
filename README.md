@@ -47,9 +47,10 @@ It builds on [gbrunch](https://github.com/danbyumagic/gbrunch), which runs Googl
 It is slower than ChromeOS. Details: [docs/STATUS.md](docs/STATUS.md).
 
 > [!NOTE]
-> This repository builds Google's build 16658739 (October 2026). Its setup, from a USB stick and from the internal
-> storage, was tested on one Pixelbook. The table was made with the older June 2026 build (16452207). Items in it were
-> not all checked again on the new build.
+> The build uses the newest Google build by default, because Google's setup makes you update. The last build tested on a
+> Pixelbook is 16658739 (October 2026): setup from a USB stick and from the internal storage. The table was made with the
+> older June 2026 build (16452207). Items in it were not all checked again on the new build. A newer build can fail, and
+> the build then says why.
 
 ## Pick your path
 
@@ -77,7 +78,8 @@ Not sure? Choose **Path 1**. You can move to Path 2 later. Path 3 is optional. I
 ## What you need
 
 - A **2017 Google Pixelbook** (board name `EVE`) and its charger.
-- A **PC** with Windows 10/11 or Linux. About **130 GB** of free disk space and **2 hours** for the build.
+- A **PC** with Windows 10/11 or Linux, with an **x86_64** processor (Intel or AMD). ARM computers, such as a Mac with Apple
+  silicon, are untested and unlikely to work. About **130 GB** of free disk space and **2 hours** for the build.
 - A **USB stick** with 32 GB or more (erased during the process).
 - A **ChromeOS recovery USB stick** (any size) if you plan to remove ChromeOS. It is your way back.
 - For Path 3 only: a **SuzyQ cable**, a second USB stick for the firmware backup, and a second computer that runs Linux.

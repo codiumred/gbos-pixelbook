@@ -10,12 +10,26 @@
 set -euo pipefail
 IN="${1:?inputs dir}"; W="${2:?work dir}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-. "$HERE/../scripts/pins.sh"     # RECOVERY_RAW_SHA: which official recovery build this repository is built for
+. "$HERE/../scripts/pins.sh"     # GOOGLE_KERNEL_RELEASE
+export GOOGLE_KERNEL_RELEASE     # image/retarget_kit.py checks the recovery's kernel against it
 KIT="$IN/gbrunch/dist/gbrunch-compatibility-assets-v7.tar.gz"
-SRC="$IN/recovery/ruby-recovery.raw"
+SRC="$IN/recovery/ruby-recovery.raw"     # link to the chosen build (scripts/fetch_inputs.sh)
 mkdir -p "$W"
+# The hash comes from the image itself. When the build is the tested one, fetch_inputs.sh has already checked it against
+# the pin; any other build has no pin, and image/retarget_kit.py judges it instead.
+echo "hashing the recovery image ..."
+RECOVERY_RAW_SHA="$(sha256sum < "$SRC" | cut -d' ' -f1)"
 if [ ! -d "$W/kit" ]; then
 	mkdir -p "$W/kit" && tar -xzf "$KIT" -C "$W/kit" --strip-components=1
+fi
+# A work dir that was assembled from another recovery build must not be reused: the build would silently go on with
+# the old image. The assembler records the hash it was given in native.raw.manifest.json.
+if [ -f "$W/native.raw.manifest.json" ]; then
+	HAVE="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("original_raw_sha256", ""))' "$W/native.raw.manifest.json")"
+	if [ "$HAVE" != "$RECOVERY_RAW_SHA" ]; then
+		echo "$W was assembled from another recovery build (${HAVE:0:12}); assembling the current one (${RECOVERY_RAW_SHA:0:12}) instead"
+		rm -rf "$W/native.raw" "$W/native.raw.manifest.json" "$W/native.raw.build-vm.log" "$W/native.raw.kit" "$W/recovery.raw"
+	fi
 fi
 if [ ! -f "$W/recovery.raw" ]; then
 	echo "copying recovery image into the work dir (sparse)..."

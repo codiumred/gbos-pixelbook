@@ -1027,3 +1027,69 @@ software KeyMint too. None addresses attestation.
 - Consequence: RW_LEGACY needs no write-protect step and is the recommended path; the Full ROM needs a SuzyQ cable and a
   second Linux computer. FIRMWARE.md and the README path chooser now say so. The `crossystem wpsw_cur` value `0` is the
   check before flashing (not `gsctool -a -w`).
+
+## 27. New Google builds without a code change (2026-11-15)
+
+- **Trigger.** A user building this repository on a newer recovery build reported that the build stopped in gbrunch's tool VM:
+  `native_vendor_in_vm.py` line 95 (the module hash assert) and `assemble_native_android.py` line 103 ("Local build failed").
+  Google's catalog (`https://dl.google.com/dl/edgedl/device/recovery/production_recovery.json`) lists, on 2026-11-06,
+  ruby 16693588 (R5), and for the Acer moonstone 16708002 (R6). Which build the user used is not known.
+- **What gbrunch pins about one build** (VERIFIED by reading the V7 kit): `RAW_HASH` of the image; in the tool VM's initrd,
+  `OFFSET=6289358848` (vendor_a) in `payload/native_vendor_in_vm.py` and an offset and SHA-256 for each of 13 modules in
+  `payload/modules.json` (all in vendor_dlkm_a); in `native-assets.json`, the same 13 module hashes, `google_kernel_sha256`,
+  and the hash of `tool-initrd.gz`. Only `RAW_HASH` was handled by `assemble_with_pin.py` before.
+- **Reproduced on real images** (WSL2, 2026-11-15):
+  - ruby 16693588 (R5): the unmodified wrapper succeeds. Vendor_a, vendor_dlkm_a, all 13 modules and the kernel are
+    byte-identical to 16658739 (R4). So R5 is not what broke for the user.
+  - A kit whose module hashes are stale (made from the real kit) fails exactly as reported: `native_vendor_in_vm.py`, line 95,
+    `assert hashlib.sha256(b).hexdigest()==m['sha256']`, then "Local build failed" in the assembler.
+  - moonstone 16708002 (R6): same kernel and same module bytes, but the partitions sit elsewhere (vendor_a 6289358848 ->
+    6286213120, vendor_dlkm_a 8911847424 -> 8821669888). The unmodified wrapper fails in the VM at `dump.erofs --offset=6289358848`
+    ("Local build failed").
+- **Fix**: `image/retarget_kit.py` reads the GPT and the liblp metadata (gbrunch's own `inspect_recovery.py`), resolves vendor_a
+  and the module partition, hashes the 13 modules and the kernel from the image, and writes a copy of the kit's asset
+  directory in which those constants are correct: `payload/native_vendor_in_vm.py` and `payload/modules.json` are replaced by
+  a second cpio archive appended to `tool-initrd.gz` (later members win, as in gbrunch's own overlays), and
+  `native-assets.json` gets the new hashes. The assembler runs unchanged on that copy. When nothing differs, no copy is made.
+- **What replaces the hash checks**: the kernel release read from the bzImage header of `boot_a` must equal
+  `GOOGLE_KERNEL_RELEASE` in `scripts/pins.sh`, and every module's `vermagic` must start with that kernel's generation
+  (`6.18.21-android17-5`); a missing module also stops it. Symbol-level compatibility is still checked later by `kernel/check_crc.py`
+  and `kernel/build_avs_module.sh`. A new kernel needs new source and patches; the build stops early and says so.
+- **Verified**: on the real R5 image, the stale kit (wrong vendor offset, wrong module offsets and hashes, wrong kernel hash)
+  was repaired and run through the real assembler VM. Its `initrd.gz`, `kernel`, `grub.cfg`, GBRUNCH and GBVENDOR partitions
+  are byte-identical to the unmodified run's (only GBLOG differs: a freshly formatted FAT). On R4 and R5 the tool reports
+  nothing to change. On moonstone R6 the assembler now succeeds, where it failed before (this shows the offsets are handled;
+  it says nothing about whether a moonstone image is usable on a Pixelbook).
+- **Not verified**: the rest of the build (kernel build, `build_eve_image.sh`, boot) on any build other than 16658739;
+  the GitHub workflow itself (its shell logic was run locally, the YAML was only parsed); behaviour when a new build changes
+  SELinux types used by `policy/rules.txt` or by gbrunch's rules in the VM.
+- **Stale work directories.** `image/gbrunch_assemble.sh` reused `native.raw` and `recovery.raw` whatever the pin said, so a
+  changed pin silently kept building the old image. It now compares `original_raw_sha256` in `native.raw.manifest.json` with
+  the pin and assembles again when they differ; `build.sh` extracts Google's kernel config again when `native.raw` is newer
+  than `shipped.config`; `fetch_inputs.sh` keeps an earlier pinned image under another name and fetches the pinned one.
+
+### 27.1 The recovery build is no longer pinned (2026-11-15)
+
+- **Why.** Google's setup makes the user update when it sees an old build, so a pin to an older build only blocks people
+  as soon as Google releases a newer one. The build now uses the newest build in Google's catalog (`scripts/resolve_recovery.sh`;
+  `RECOVERY_BUILD=<n>` forces one). The ZIP is checked against the catalog's MD5 (from Google over TLS); the raw image has no hash
+  pin, and `image/retarget_kit.py` decides whether it fits (kernel release, modules). The last build tested on a Pixelbook is
+  `TESTED_BUILD` in `scripts/pins.sh`: it keeps its hashes, which are enforced when it is chosen, and it is the fallback when the
+  catalog cannot be read. Builds other than the tested one are at the user's own risk; this was a decision, not an oversight.
+- **Layout.** Each build is a file of its own, `inputs/recovery/ruby-recovery-<build>.{zip,raw}`; `ruby-recovery.raw` is a link
+  to the chosen one, which is what `image/gbrunch_assemble.sh` reads (it hashes the image it is given, so it needs no pin).
+  A plain `ruby-recovery.raw` from an older version of the scripts is renamed if it is the tested build, and kept as
+  `.unknown` otherwise. Verified with a stand-in `curl` and a tiny ZIP: MD5 mismatch is refused, a bad `RECOVERY_BUILD` is
+  refused, an unlisted build downloads without an MD5 and says so, a second run reuses the files, and with an unreachable
+  catalog the tested build is chosen and its hash is enforced. Also verified end to end with the real image: default `latest` chose 16693588, downloaded it, matched the catalog MD5, extracted it, assembled it through the real VM (`gbrunch_assemble.sh`), and `check_recovery.sh` reused the same files and reported that it fits. The donor and kernel steps were stubbed in that run.
+- **What stays pinned.** gbrunch (commit and kit hash): the kit and assembler run as root on the builder's machine, so following
+  upstream's `main` would run whatever lands there. As of 2026-11-15, upstream `main` (`a8936fd`, 2026-10-12, 13 commits after our pin,
+  all AMD and VM work) has NOT changed the kit (`dist/`), the assembler, the tool-VM scripts or the policy tool, and still knows
+  only build 16452207. So pinning hides no support for newer builds today. The weekly workflow has a second job that compares
+  upstream with the pin and opens an issue only when one of those files changes. The donor (AOSP build 16373615, source of the
+  baseline zlib) is not touched by Google's updates. The kernel source is the code this repository compiles and patches, and
+  `GOOGLE_KERNEL_RELEASE` is the one Google-side value that is still enforced.
+- **Not decided here.** Whether Google's setup compares against builds for other devices: the project owner expects it does not
+  (each model gets its own builds), so a moonstone image would not be used for a ruby. The moonstone test above only shows
+  that the offsets are handled.
+

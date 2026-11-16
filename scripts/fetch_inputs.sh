@@ -7,7 +7,7 @@
 #
 # Result:
 #   <inputs>/gbrunch/                     gbrunch at a pinned commit (compatibility kit, assembler, policy tool)
-#   <inputs>/recovery/ruby-recovery.raw   Google's Lenovo "ruby" Googlebook recovery (build: see scripts/pins.sh; 19 GB, sparse)
+#   <inputs>/recovery/ruby-recovery.raw   Google's Lenovo "ruby" Googlebook recovery (the newest build, or RECOVERY_BUILD; 19 GB, sparse; a link to ruby-recovery-<build>.raw)
 #   <inputs>/donor/super.raw              AOSP Cuttlefish build 16373615 super partition (baseline zlib source)
 #   <inputs>/kernel/common/               AOSP kernel/common at the commit of the shipped 6.18.21-android17-5 kernel
 #   <inputs>/chromeos/lib/firmware/intel/avs/   Pixelbook audio DSP firmware (scripts/extract_chromeos_firmware.sh; see the note at the end)
@@ -19,19 +19,13 @@ IN="${1:-${INPUTS:-$HOME/googlebook-pixelbook/inputs}}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mkdir -p "$IN"; IN="$(cd "$IN" && pwd)"
 
-GBRUNCH_URL="${GBRUNCH_URL:-https://github.com/danbyumagic/gbrunch.git}"
-GBRUNCH_COMMIT=4523889706b598d4f8c7380cb74bbac68ef3ac4e
-GBRUNCH_KIT_SHA=ba6eac2e2c1482bb3b0e4f4c1aee658b1dc488cce54e5ccbb2726e01fa3376c3
-
-. "$ROOT/scripts/pins.sh"     # recovery build, URL and hashes
+. "$ROOT/scripts/pins.sh"     # tested build, kernel, gbrunch and ChromeOS pins
 
 DONOR_URL="https://ci.android.com/builds/submitted/16373615/aosp_cf_x86_64_only_phone-userdebug/latest/raw/aosp_cf_x86_64_only_phone-img-16373615.zip"
 DONOR_ZIP_BYTES=1163638742
 DONOR_ZIP_SHA=601d55e3197a2a612becc6931f111fd00caac5cbc70e0fa8261fbdb4cb22c695
 
-KERNEL_URL=https://android.googlesource.com/kernel/common
-KERNEL_TAG=android17-6.18-2026-06_r52
-KERNEL_COMMIT_PREFIX=3938c8d97142     # the "g3938c8d97142" in the shipped kernel's release string
+KERNEL_URL=https://android.googlesource.com/kernel/common     # KERNEL_TAG and KERNEL_COMMIT_PREFIX: scripts/pins.sh
 
 say() { printf '\n== %s\n' "$*"; }
 # sha256 of a big file, remembered in <file>.sha256ok next to it (keyed by size and mtime) so reruns are fast
@@ -53,38 +47,46 @@ fi
 [ "$(git -C "$IN/gbrunch" rev-parse HEAD)" = "$GBRUNCH_COMMIT" ] || { echo "gbrunch checkout is not at $GBRUNCH_COMMIT"; exit 1; }
 checked "$IN/gbrunch/dist/gbrunch-compatibility-assets-v7.tar.gz" "$GBRUNCH_KIT_SHA"
 
-say "Googlebook recovery (ruby, build $RECOVERY_BUILD)"
+say "Googlebook recovery (ruby)"
+. "$ROOT/scripts/resolve_recovery.sh"     # RECOVERY_BUILD (the newest by default), URL, catalog MD5; pinned hashes for the tested build
+echo "build: $RECOVERY_ID"
 mkdir -p "$IN/recovery"
-RAW="$IN/recovery/ruby-recovery.raw"
+LINK="$IN/recovery/ruby-recovery.raw"     # what image/gbrunch_assemble.sh reads: a link to the chosen build's file
+RAW="$IN/recovery/ruby-recovery-$RECOVERY_BUILD.raw"
+ZIP="$IN/recovery/ruby-recovery-$RECOVERY_BUILD.zip"
+# An image from an earlier version of these scripts is a plain file. Give it its build's name when it is the tested build.
+if [ -f "$LINK" ] && [ ! -L "$LINK" ]; then
+	if [ "$(sha256sum < "$LINK" | cut -d' ' -f1)" = "$TESTED_RAW_SHA" ]; then
+		mv "$LINK" "$IN/recovery/ruby-recovery-$TESTED_BUILD.raw"
+		[ -e "$IN/recovery/ruby-recovery.zip" ] && mv "$IN/recovery/ruby-recovery.zip" "$IN/recovery/ruby-recovery-$TESTED_BUILD.zip"
+	else
+		mv "$LINK" "$LINK.unknown"; echo "kept an image of unknown build as $LINK.unknown"
+	fi
+	rm -f "$LINK.sha256ok" "$IN/recovery/ruby-recovery.zip.sha256ok"
+fi
 if [ ! -e "$RAW" ]; then
-	ZIP="$IN/recovery/ruby-recovery.zip"
 	if [ ! -e "$ZIP" ]; then
 		curl -fL --retry 3 -C - -o "$ZIP.part" "$RECOVERY_URL"
 		mv "$ZIP.part" "$ZIP"
 	fi
-	if [ -n "$RECOVERY_ZIP_SHA" ]; then checked "$ZIP" "$RECOVERY_ZIP_SHA"; else echo "note: no pinned ZIP hash; the extracted image is checked below"; fi
+	if [ -n "$RECOVERY_ZIP_MD5" ]; then
+		[ "$(md5sum < "$ZIP" | cut -d' ' -f1)" = "$RECOVERY_ZIP_MD5" ] \
+			|| { rm -f "$ZIP"; echo "MD5 of the downloaded ZIP does not match Google's catalog ($RECOVERY_ZIP_MD5). Deleted it; run again."; exit 1; }
+		echo "ZIP matches the MD5 in Google's catalog"
+	else
+		echo "note: no MD5 from Google's catalog for build $RECOVERY_BUILD (not listed, or the catalog could not be read), so the ZIP is not checked against one"
+	fi
+	if [ -n "$RECOVERY_ZIP_SHA" ]; then checked "$ZIP" "$RECOVERY_ZIP_SHA"; fi
 	echo "extracting the raw image (sparse) ..."
-	python3 - "$ZIP" "$RAW.part" <<'PY'
-import sys, zipfile
-z = zipfile.ZipFile(sys.argv[1])
-names = [n for n in z.namelist() if n.endswith(".bin")]
-assert len(names) == 1, names
-with z.open(names[0]) as f, open(sys.argv[2], "wb") as out:
-    total = 0
-    while True:
-        b = f.read(1 << 20)
-        if not b:
-            break
-        if b.strip(b"\0"):
-            out.write(b)
-        else:
-            out.seek(len(b), 1)
-        total += len(b)
-    out.truncate(total)
-PY
+	python3 "$ROOT/tools/extract_recovery_raw.py" "$ZIP" "$RAW.part"
 	mv "$RAW.part" "$RAW"
 fi
-checked "$RAW" "$RECOVERY_RAW_SHA"
+if [ -n "$RECOVERY_RAW_SHA" ]; then
+	checked "$RAW" "$RECOVERY_RAW_SHA"
+else
+	echo "note: build $RECOVERY_BUILD is not the tested build ($TESTED_BUILD), so it has no pinned hash; the build checks that it fits (image/retarget_kit.py)"
+fi
+ln -sfn "$(basename "$RAW")" "$LINK"
 
 say "AOSP Cuttlefish donor (16373615)"
 mkdir -p "$IN/donor"

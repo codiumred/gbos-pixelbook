@@ -39,7 +39,7 @@ bash "$ROOT/image/gbrunch_assemble.sh" "$INPUTS" "$GW"
 
 # The kernel is built with exactly the configuration Google shipped. gbrunch keeps Google's kernel on the
 # image's EFI partition; its embedded config (CONFIG_IKCONFIG) is the reference.
-if [ ! -s "$CFG" ]; then
+if [ ! -s "$CFG" ] || [ "$GW/native.raw" -nt "$CFG" ]; then	# also when native.raw was assembled again (another recovery build)
 	OFF="$(python3 - "$GW/native.raw" "$GW/kit/assets" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[2])

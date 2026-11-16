@@ -9,6 +9,10 @@ The first build takes about 2 hours. A fast PC with a fast disk is quicker.
 
 - About **10 GB** of downloads and **130 GB** of free disk space.
 - 8 GB of RAM or more. The kernel build uses every processor core.
+- A PC with an **x86_64** processor (Intel or AMD). The build runs x86 programs and makes a boot loader for 64-bit x86 UEFI.
+  ARM computers are untested and unlikely to work. The build puts programs made for the build PC into the image in a few
+  places (the audio helper, the installer's busybox), so an ARM PC would need changes. One user tried Ubuntu arm64 on an
+  Apple M1 and it did not work.
 - Linux (tested: Ubuntu 26.04) or Windows 10/11 with WSL2.
 - The Pixelbook's **audio firmware**, from Google's ChromeOS image or copied from your Pixelbook (see [below](#the-audio-firmware)).
 
@@ -110,18 +114,57 @@ To use other folders, set `WORK=...` (work area) and `INPUTS=...` before you run
 5. `image/build_eve_image.sh` builds our kernel and the fixed audio driver. It then makes the final image: the kernel,
    the first-stage boot files, the firmware, the audio and input files, the security rules, the boot menu and the installer.
 
-## Use a different Google build
+## Which Google build gets used
 
-Google releases new recovery builds. The pinned build is in `scripts/pins.sh`.
+`./build.sh` uses the **newest** recovery build that Google lists for the Lenovo "ruby". Google's setup makes you update when
+it finds an old build, so an old build is of no use to you. `scripts/fetch_inputs.sh` asks Google's catalog, downloads that
+build and checks the ZIP against the MD5 in the catalog. It keeps each build in its own file (`ruby-recovery-<build>.raw`);
+delete the old ones when you need the space.
 
-1. Download the new recovery image from Google. Extract the `.bin` file.
-2. Calculate its SHA-256 hash.
-3. Put the build number, URL and hash in `scripts/pins.sh`.
-4. Run `./build.sh` again.
+To use another build, set `RECOVERY_BUILD`:
 
-gbrunch's assembler accepts only one image. The script `image/assemble_with_pin.py` replaces that one check with your pinned
-hash. All other checks stay: the assembler still checks Google's kernel and its own modules. If a new build changes the kernel,
-the build stops with a clear message.
+```sh
+RECOVERY_BUILD=16658739 ./build.sh     # a specific build (the last one tested on a Pixelbook)
+RECOVERY_BUILD=latest ./build.sh       # the default
+```
+
+If you run `./build.sh` again after Google released a new build, it notices, downloads the new one and assembles it again. You
+do not have to delete anything. If Google's catalog cannot be read, the build falls back to the last tested build and says so.
+
+Only the last tested build (`TESTED_BUILD` in `scripts/pins.sh`) has pinned hashes. Any other build is checked in a different
+way, and you build it at your own risk: Google can change a build in ways nobody here has seen.
+
+### What changes between builds, and what the build does about it
+
+gbrunch's assembler was made for one build. It checks that build in several places: the hash of the image, the position of
+the vendor partition, and the position and hash of the kernel modules it copies. When Google ships a new build, these move
+or change, and the assembler stops inside its virtual machine with `AssertionError` (the line in
+`native_vendor_in_vm.py` that compares a module hash) or with a failed `dump.erofs`. Nothing is wrong with the image.
+
+The script `image/retarget_kit.py` runs before the assembler (`image/assemble_with_pin.py` calls it). It reads the real positions
+and hashes from the new image and gives the assembler those values. In place of the old checks, it makes two that mean something:
+
+- Google's kernel in the image must be the kernel this repository builds from source (`GOOGLE_KERNEL_RELEASE` in
+  `scripts/pins.sh`).
+- Every module the assembler copies must be there, and built for that kernel.
+
+If both are true, the build goes on. The build prints what it changed (for example `vendor_a offset 6289358848 -> 6286213120`).
+If the kernel is a different one, the build stops at once, before the long part, and says so. That needs new kernel source and
+a new patch set (`KERNEL_TAG` and the other kernel lines in `scripts/pins.sh`, and `kernel/pixelbook-kernel.patch`). The build
+cannot do that for you.
+
+Other things can still break with a new build: SELinux types that `policy/rules.txt` or gbrunch's rules refer to, files the
+build reads from the image (`image/build_eve_image.sh`), and the fast-path table of the instruction emulator. They fail loudly,
+but later. A build that fits is not a tested build. Boot it before you rely on it.
+
+To find out beforehand whether a build fits, run `scripts/check_recovery.sh [latest|<build>]`. It downloads the build, runs the
+same check, and says yes or no. A weekly check on GitHub (`.github/workflows/check-recovery.yml`) does this for each new
+build, and opens an issue with the answer. It also tells when gbrunch's upstream changed the files this build depends on.
+After you tested a build on a Pixelbook, `scripts/check_recovery.sh <build> --record-tested` records it in `scripts/pins.sh`.
+
+What stays pinned, and why: the **gbrunch** commit (its kit and assembler run as root on your machine, so the build does not
+follow upstream on its own), the **donor** image (a fixed AOSP build that Google's updates do not touch), and the
+**kernel source** (the source this repository compiles and patches).
 
 ## Checks
 

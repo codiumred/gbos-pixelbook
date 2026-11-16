@@ -7,7 +7,8 @@
 set -euo pipefail
 K="${1:?kernel tree}"; O="${2:?out dir}"; CFG="${3:?shipped config}"; shift 3
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RELEASE_SUFFIX="${RELEASE_SUFFIX:--android17-5-g3938c8d97142-ab16302624}"
+. "$HERE/../scripts/pins.sh"     # GOOGLE_KERNEL_RELEASE, e.g. 6.18.21-android17-5-g3938c8d97142-ab16302624
+RELEASE_SUFFIX="${RELEASE_SUFFIX:--${GOOGLE_KERNEL_RELEASE#*-}}"     # everything after "6.18.21"
 JOBS="${JOBS:-$(nproc)}"
 
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
