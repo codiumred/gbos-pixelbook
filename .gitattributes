@@ -15,3 +15,4 @@
 *.kl text eol=lf
 *.ps1 text eol=crlf
 *.conf text eol=lf
+*.yml  text eol=lf
