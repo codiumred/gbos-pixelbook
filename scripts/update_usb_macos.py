@@ -115,6 +115,30 @@ def check_macos_usb_disk(disk_dev, min_size):
     return info
 
 
+def read_exact(dev, pos, n):
+    """Read exactly n bytes at pos from a raw device (a short read is returned as is only at the very end)."""
+    dev.seek(pos)
+    out = b""
+    while len(out) < n:
+        chunk = dev.read(n - len(out))
+        if not chunk:
+            break
+        out += chunk
+    return out
+
+
+def flush_device(dev):
+    """Ask the stick to empty its own write cache (macOS F_FULLFSYNC), so a read-back sees the flash, not the cache."""
+    try:
+        import fcntl
+        fcntl.fcntl(dev.fileno(), fcntl.F_FULLFSYNC)
+    except Exception:
+        try:
+            os.fsync(dev.fileno())
+        except OSError:
+            pass
+
+
 def check_layout_matches(disk_parts_by_name, new_parts, skip_names):
     """Every partition the new image and the disk share (other than ones being skipped, e.g. userdata) must sit at
     the same offset and size. A previous version of this script checked only 4 hard-coded names; a stick whose
@@ -142,6 +166,7 @@ def main():
     ap.add_argument("--base", help="Diff against this file instead of the attached disk "
                                    "(e.g. to plan an update before the stick is in hand)")
     ap.add_argument("--include-userdata", action="store_true", help="Also write the 8 GB userdata partition")
+    ap.add_argument("--no-verify", action="store_true", help="Skip reading everything back after the write")
     ap.add_argument("--write", action="store_true", help="Actually write to the USB stick (otherwise dry-run)")
     args = ap.parse_args()
 
@@ -270,27 +295,65 @@ def main():
                 print(f"Error verifying existing layout on {disk_dev}: {e}", file=sys.stderr)
                 return 1
 
-            for p in ordered:
-                mb = p["size"] / (1024**2)
-                print(f"  Writing {p['name']:28s} ({mb:6.1f} MiB) ...", end="", flush=True)
-                rt0 = time.time()
-                f_new.seek(p["offset"])
-                dev.seek(p["offset"])
-                left = p["size"]
-                while left > 0:
-                    n = min(chunk_sz, left)
-                    buf = f_new.read(n)
-                    if len(buf) != n:
-                        raise RuntimeError(f"Short read from image for {p['name']}")
-                    written = 0
-                    while written < n:
-                        w = dev.write(buf[written:])
-                        if not w:
-                            raise RuntimeError(f"Write returned 0 on {rdisk_dev}")
-                        written += w
-                    left -= n
-                dt = time.time() - rt0
-                print(f" done in {dt:.1f}s")
+            try:
+                for p in ordered:
+                    mb = p["size"] / (1024**2)
+                    print(f"  Writing {p['name']:28s} ({mb:6.1f} MiB) ...", end="", flush=True)
+                    rt0 = time.time()
+                    wrote = skipped = 0
+                    pos, left = p["offset"], p["size"]
+                    f_new.seek(pos)
+                    while left > 0:
+                        n = min(chunk_sz, left)
+                        buf = f_new.read(n)
+                        if len(buf) != n:
+                            raise RuntimeError(f"Short read from image for {p['name']}")
+                        # a chunk that already matches is not written again: this is what makes a re-run after an
+                        # interruption cheap (only what is still wrong gets written), and spares the stick's flash
+                        if read_exact(dev, pos, n) == buf:
+                            skipped += n
+                        else:
+                            dev.seek(pos)
+                            done = 0
+                            while done < n:
+                                w = dev.write(buf[done:])
+                                if not w:
+                                    raise RuntimeError(f"Write returned 0 on {rdisk_dev}")
+                                done += w
+                            wrote += n
+                        pos += n
+                        left -= n
+                    print(f" done in {time.time() - rt0:.1f}s (wrote {wrote / (1024**2):.0f} MiB, already right {skipped / (1024**2):.0f} MiB)")
+                flush_device(dev)
+                if not args.no_verify:
+                    print("\nVerifying: reading everything that was planned back from the stick ...")
+                    bad = []
+                    for p in plan:
+                        f_new.seek(p["offset"])
+                        pos, left, ok = p["offset"], p["size"], True
+                        while left > 0:
+                            n = min(chunk_sz, left)
+                            if read_exact(dev, pos, n) != f_new.read(n):
+                                ok = False
+                                break
+                            pos += n
+                            left -= n
+                        print(f"  {p['name']:28s} {'ok' if ok else 'MISMATCH at byte ' + str(pos)}")
+                        if not ok:
+                            bad.append(p["name"])
+                    if bad:
+                        print(f"\nVERIFY FAILED for: {', '.join(bad)}. The stick did not keep what was written to it "
+                              f"(a failing stick does this silently). Do not boot it; run this command again, and if "
+                              f"it fails again use another stick.", file=sys.stderr)
+                        return 3
+            except OSError as e:
+                print(f"\n\nI/O error on {rdisk_dev}: {e}", file=sys.stderr)
+                print("The stick stopped answering (\"Device not configured\" means it dropped off the USB bus: "
+                      "power, a loose connection, a hub, overheating, or a failing stick).", file=sys.stderr)
+                print("The stick is half-updated and will not boot yet. Unplug it, plug it into a port directly on the "
+                      "Mac, check the disk number, and run the same command again: chunks already written are skipped, "
+                      "so it resumes quickly.", file=sys.stderr)
+                return 2
 
         elapsed = time.time() - t0
         print(f"\nSuccessfully updated {disk_dev} in {elapsed:.1f}s!")
