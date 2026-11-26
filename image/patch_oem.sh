@@ -185,6 +185,31 @@ on property:init.svc.vendor.camera-provider-2-7-legacy-wrapper=restarting
     stop vendor.camera-provider-2-7-legacy-wrapper
 """
 
+DEVADB = """
+# --- gbos DEV BUILD (GB_DEV_ADB=1 at build time; never in a build that is handed over): adb over TCP port 5555 from
+# boot, with one pre-authorised key (/oem/adb_keys, the developer's own public key), so a test session needs no
+# Developer Options taps and no pairing, even though /data is in RAM and starts empty every boot. Authorisation stays
+# on: only that key is accepted. Reachable over any network the laptop is on (Wi-Fi, Ethernet), not over a plain USB-C
+# cable between two laptops (both ends are USB hosts). ---
+on post-fs-data
+    mkdir /data/misc/adb 02750 system shell
+    copy /oem/adb_keys /data/misc/adb/adb_keys
+    chown system shell /data/misc/adb/adb_keys
+    chmod 0640 /data/misc/adb/adb_keys
+
+service gb_devadb /system/bin/sh -c "settings put global development_settings_enabled 1; settings put global adb_enabled 1"
+    user shell
+    group shell
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    setprop service.adb.tcp.port 5555
+    start gb_devadb
+    restart adbd
+"""
+
 def rc(text):
     lines = [l for l in text.split("\n") if l.strip() != "import /system/etc/init/cppreopts.rc"]
     text = "\n".join(lines)
@@ -211,6 +236,8 @@ def rc(text):
         text = text.rstrip("\n") + "\n" + AVSMOD
     if ovl and os.path.isfile(os.path.join(ovl, "vendor/etc/audio_config.xml")) and "pixelbook: audio safe mode" not in text:
         text = text.rstrip("\n") + "\n" + AUDIO
+    if os.environ.get("GB_DEV_ADB") == "1" and "gbos DEV BUILD" not in text:
+        text = text.rstrip("\n") + "\n" + DEVADB
     if "pixelbook: where /data lives" not in text:
         first = text.index("\non early-init\n") + 1     # gbrunch's own early-init action
         text = text[:first] + DATAMODE + text[first:]
@@ -385,6 +412,13 @@ if [ -n "${EVE_OVERLAY_DIR:-}" ] && [ -d "$EVE_OVERLAY_DIR" ]; then
 		done
 		echo "overlay /oem/overlay/$f ($lbl)"
 	done
+fi
+# 5. dev builds only: the adb key that init copies into /data/misc/adb at boot (DEVADB in the rc patch above)
+if [ "${GB_DEV_ADB:-0}" = 1 ]; then
+	[ -f "${GB_DEV_ADB_KEY:-}" ] || { echo "GB_DEV_ADB=1 needs GB_DEV_ADB_KEY=<adb public key file, e.g. ~/.android/adbkey.pub>"; exit 1; }
+	install -m 0644 -o 0 -g 0 "$GB_DEV_ADB_KEY" "$M/adb_keys"
+	setfattr -n security.selinux -v "u:object_r:vendor_file:s0" "$M/adb_keys"
+	echo "DEV BUILD: /oem/adb_keys installed; adb over TCP 5555 with that key from boot"
 fi
 grep -n "cppreopt" "$M/init.gbrunch.rc" | head -5
 grep -n "/data " "$M/fstab.android-desktop"

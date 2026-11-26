@@ -238,6 +238,17 @@ while read -r s t c p _; do
 	RULES+=("$s" "$t" "$c" "$p")
 done < "$HERE/policy/rules.txt"
 "$TOOL" "$B/vcfg/precompiled_sepolicy.in" "$B/vcfg/precompiled_sepolicy" "${RULES[@]}" | tee "$B/policy-changes.txt"
+if [ "${GB_DEV_ADB:-0}" = 1 ]; then
+	# dev build only (see DEVADB in patch_oem.sh): let init put the pre-authorised adb key in place. Best effort: the
+	# tool stops on a type it does not know, and then the build simply goes on without these rules.
+	if "$TOOL" "$B/vcfg/precompiled_sepolicy" "$B/vcfg/precompiled_sepolicy.dev" \
+		init adb_keys_file dir search,write,add_name,getattr,open,read,setattr \
+		init adb_keys_file file create,write,open,getattr,setattr,read | tee -a "$B/policy-changes.txt"; then
+		mv "$B/vcfg/precompiled_sepolicy.dev" "$B/vcfg/precompiled_sepolicy"
+	else
+		echo "WARNING: dev adb SELinux rules not applied (unknown type/class); the pre-authorised adb key may not be copied at boot"
+	fi
+fi
 ARGS+=("etc/selinux/precompiled_sepolicy=$B/vcfg/precompiled_sepolicy:$CFGLBL")
 python3 "$IMG/vendor_overlay.py" "$W/omnigul.raw" "$B/vendor" "${ARGS[@]}"
 

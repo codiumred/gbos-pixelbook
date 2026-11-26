@@ -59,8 +59,7 @@ RAW="$GW/$BOARD.raw"
 [ -s "$RAW" ] || { echo "build.sh did not produce $RAW"; exit 1; }
 
 say "gate 4/4: boot smoke-test under QEMU (no real hardware; up to ${BOOT_SECS}s)"
-BZ="$(find "$WORK/kernel-out" -maxdepth 1 -name bzImage -o -name 'arch/x86/boot/bzImage' 2>/dev/null | head -1)"
-[ -n "$BZ" ] || BZ="$WORK/kernel-out/arch/x86/boot/bzImage"
+BZ="$WORK/kernel-out/arch/x86/boot/bzImage"
 [ -s "$BZ" ] || { echo "no kernel image at $BZ; cannot smoke-test"; exit 1; }
 BOOTLOG="$WORK/stage_update-boot-$LATEST_BUILD.log"
 bash "$ROOT/qemu/qemu_gbrunch_boot.sh" "$BZ" "$GW" "$BOOTLOG" "$BOOT_SECS" > "$WORK/stage_update-boot-summary.txt" 2>&1 || true

@@ -172,7 +172,12 @@ def main():
         elif disk_dev:
             info = check_macos_usb_disk(disk_dev, img_len)
             print(f"Target USB disk: {disk_dev} ({info.get('MediaName', 'USB')}, {info.get('TotalSize', 0) / (1024**3):.1f} GB)")
-            dev = open(rdisk_dev, "rb", buffering=0)
+            try:
+                dev = open(rdisk_dev, "rb", buffering=0)
+            except PermissionError:
+                print(f"Error: reading {rdisk_dev} needs root, even for a dry run (the plan is computed by reading "
+                      f"the stick). Re-run with sudo.", file=sys.stderr)
+                return 1
             try:
                 gd = read_gpt(dev)
             except Exception as e:
