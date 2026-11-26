@@ -206,8 +206,26 @@ service gb_devadb /system/bin/sh -c "settings put global development_settings_en
 
 on property:sys.boot_completed=1
     setprop service.adb.tcp.port 5555
+    setprop persist.adb.tcp.port 5555
     start gb_devadb
     restart adbd
+"""
+
+DEVSKIP = """
+# --- gbos DEV BUILD, SKIP SETUP (GB_DEV_SKIP_SETUP=1 at build time; never in a build that is handed over): mark setup as
+# finished and stop the wizard, so a test boot lands on the desktop instead of the 15-minute wizard (which also demands a
+# network and a system update that cannot be applied here). The interactive user is not necessarily user 0 on this
+# system (the notes mention user 10), so the secure setting is written for 0, 10 and the current user; the ones that do not
+# exist just fail. Wi-Fi then has to be joined from the desktop, and a Google account added from Settings. ---
+service gb_devskip /system/bin/sh -c "settings put global device_provisioned 1; for u in 0 10 current; do settings put --user $u secure user_setup_complete 1; done; am force-stop --user all com.google.android.setupwizard; am force-stop --user all com.google.android.desktop.setupwizard; input keyevent KEYCODE_HOME"
+    user shell
+    group shell
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    start gb_devskip
 """
 
 def rc(text):
@@ -238,6 +256,8 @@ def rc(text):
         text = text.rstrip("\n") + "\n" + AUDIO
     if os.environ.get("GB_DEV_ADB") == "1" and "gbos DEV BUILD" not in text:
         text = text.rstrip("\n") + "\n" + DEVADB
+    if os.environ.get("GB_DEV_SKIP_SETUP") == "1" and "gbos DEV BUILD, SKIP SETUP" not in text:
+        text = text.rstrip("\n") + "\n" + DEVSKIP
     if "pixelbook: where /data lives" not in text:
         first = text.index("\non early-init\n") + 1     # gbrunch's own early-init action
         text = text[:first] + DATAMODE + text[first:]

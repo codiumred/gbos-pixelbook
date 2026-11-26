@@ -82,3 +82,21 @@ Wi-Fi: `adb connect <laptop-ip>:5555` (find the address in the router's client l
   partition each time, so switching a stick between the two variants takes seconds.
 - UNTESTED on hardware as of 2026-11-26. If `adb connect` is refused after boot, read the boot logs (GBLOG partition) for
   `avc: denied` lines naming `adb_keys_file`, or fall back to Developer Options > Wireless debugging.
+
+### Skipping the setup wizard (dev builds only)
+
+`GB_DEV_SKIP_SETUP=1` makes a test boot mark setup as finished and stop the wizard (sets `device_provisioned` and
+`user_setup_complete`, force-stops both wizard packages), so it lands on the desktop with no network and no update screen.
+Join Wi-Fi from the desktop and add the Google account from Settings when a test needs them. UNTESTED on hardware as of
+2026-11-26. Never in a hand-over build.
+
+### Why setup shows "Update device"
+
+Read from the wizard's own script (`wizard_script_connect_and_update_flow` in SetupWizardDesktopPrebuilt): after Wi-Fi it
+runs `PRE_CHECKIN_AND_UPDATE` (marked REQUIRED: Google check-in, OTA check, early update). If Google's servers offer a newer
+system image than the installed build, it goes to `OTA_UPDATE`, then Settings' system-update page, and only "if it returns
+unexpectedly" continues to the early-update step. The recovery catalog does not track over-the-air builds, so a newer OTA
+can exist than the newest recovery image; the build is then "old" in Google's eyes even though it is the newest we can
+download. Updates cannot be applied to these images. Ways past it without touching anything server-side: close or go back
+from the update page (the script is built to carry on), or skip the Wi-Fi step (the script has a "skip" result that leads
+to its no-network flow) and join Wi-Fi and sign in from the desktop afterwards. Neither is verified yet.
