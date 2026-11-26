@@ -46,3 +46,31 @@ Limits worth knowing:
 `scripts/check_recovery.sh` (fit check), `scripts/stage_update.sh` (check, build, boot check, stage; run on the build VM),
 `scripts/update_usb_macos.py` (write only changed partitions to a stick). The maintenance entry, slots, rollback and notifier
 are not started.
+
+## What two other projects teach (checked 2026-11-26; ideas only, no code taken)
+
+Licences matter here: **gbos-x86 states no licence** (so its code cannot be reused) and **googlebook-anywhere is GPL-3.0-or-later**
+(not compatible with this MIT repository). Everything below is a design lesson to implement ourselves.
+
+- **Sign the update feed and check it on the device** (gbos-x86): the app verifies a signature on the feed against a public key
+  already on the laptop before it trusts any URL or hash. Ours must do the same; hashes fetched over TLS alone are not enough
+  for something that rewrites the operating system.
+- **Never download on a check, only notify** (gbos-x86): checking is cheap and silent, installing is a deliberate step.
+- **Journal, trial boots, commit** (gbos-x86): stage the new system, switch, count tries; the new system proves itself by
+  writing a "boot ok" marker a minute after `sys.boot_completed`; three starts without the marker restore the old one; a
+  power cut mid-switch is undone from a journal at the next start. After commit there is no rollback.
+- **Two slots and a "(previous version)" menu entry** (googlebook-anywhere): the new system goes into the slot that is not the
+  default, the running one is untouched, the menu is pointed at the new one; rolling back is swapping two menu entries.
+- **A list of refusals before any write** (googlebook-anywhere): different partition table, older Google build, too little
+  space, checksum failure, anything that changes how the lock screen or keystore keys are derived.
+- **Never write user data, the partition table or the security stores; read every write back** (googlebook-anywhere).
+- **Honest limit shared by both:** once a new Android has run, `/data` may have been upgraded and the previous system may not
+  start with it. Rollback is reliable only up to the first successful boot of the new system, so the trial boot should be kept
+  as short and as non-invasive as possible, and a failed trial must be able to fall back without touching `/data`.
+
+## Space reserved at install time
+
+`install/install_to_disk.sh` takes `MAINT_GIB=<n>` (the Omnigul builder passes 8, `GB_MAINT_GIB` changes it): the last n GiB of a
+fresh install become an unused partition named `GBMAINT`, userdata ends before it, `--update` ignores it. It is where the
+maintenance system would live. It is set aside at install time because shrinking an ext4 that holds someone's data later is the
+risky operation.

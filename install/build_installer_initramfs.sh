@@ -78,12 +78,15 @@ if [ -n "$SYSROOT" ]; then
 	GCONV_REL=""
 	for d in $LIBDIRS; do [ -e "$SYSROOT/$d/gconv/IBM850.so" ] && { GCONV_REL="$d/gconv"; break; }; done
 	[ -n "$GCONV_REL" ] || { echo "glibc gconv IBM850 module not found in $SYSROOT"; exit 1; }
-	mkdir -p "$R/$GCONV_REL"
-	cp "$SYSROOT/$GCONV_REL/IBM850.so" "$R/$GCONV_REL/"
-	for f in gconv-modules gconv-modules.cache; do [ -f "$SYSROOT/$GCONV_REL/$f" ] && cp "$SYSROOT/$GCONV_REL/$f" "$R/$GCONV_REL/"; done
-	[ -d "$SYSROOT/$GCONV_REL/gconv-modules.d" ] && cp -r "$SYSROOT/$GCONV_REL/gconv-modules.d" "$R/$GCONV_REL/"
-	# the loader looks in /lib/x86_64-linux-gnu; the sysroot's gconv path may be /usr/lib/...: make both work
-	[ "$GCONV_REL" = "usr/lib/x86_64-linux-gnu/gconv" ] && { mkdir -p "$R/lib/x86_64-linux-gnu"; ln -sfn ../../usr/lib/x86_64-linux-gnu/gconv "$R/lib/x86_64-linux-gnu/gconv"; }
+	# glibc looks for its converters in the directory it was configured with: /usr/lib/x86_64-linux-gnu/gconv on Debian and
+	# Ubuntu (not /lib/..., even though the two are the same directory on a merged-usr system). Put them there for real and
+	# make the other path a link, whichever one the sysroot listed first.
+	GDEST="usr/lib/x86_64-linux-gnu/gconv"
+	mkdir -p "$R/$GDEST" "$R/lib/x86_64-linux-gnu"
+	cp "$SYSROOT/$GCONV_REL/IBM850.so" "$R/$GDEST/"
+	for f in gconv-modules gconv-modules.cache; do [ -f "$SYSROOT/$GCONV_REL/$f" ] && cp "$SYSROOT/$GCONV_REL/$f" "$R/$GDEST/"; done
+	[ -d "$SYSROOT/$GCONV_REL/gconv-modules.d" ] && cp -r "$SYSROOT/$GCONV_REL/gconv-modules.d" "$R/$GDEST/"
+	ln -sfn ../../usr/lib/x86_64-linux-gnu/gconv "$R/lib/x86_64-linux-gnu/gconv"
 else
 	command -v busybox >/dev/null && file -L "$(command -v busybox)" | grep -q "statically linked" \
 		|| { echo "needs a static busybox (apt install busybox-static)"; exit 1; }
