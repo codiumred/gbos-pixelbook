@@ -70,18 +70,24 @@ Power on with the stick plugged in. At the developer-mode screen press **CTRL+L*
 MrChromebox/edk2 logo for the boot menu, and pick the USB stick. Never press Space on the developer-mode screen: it
 starts a wipe back to verified mode.
 
-## Test sessions: adb without taps (dev builds only)
+## Test sessions: adb (dev builds only)
 
-A normal image starts with `/data` in RAM, so Developer Options, Wi-Fi and adb pairing are gone after every boot. For a
-test session build with `GB_DEV_ADB=1 GB_DEV_ADB_KEY=$HOME/dev-adb/adb_keys` (the key is your Mac's `~/.android/adbkey.pub`,
-public half only): the image then starts adbd on TCP 5555 at boot, accepting only that key. After the laptop has joined
-Wi-Fi: `adb connect <laptop-ip>:5555` (find the address in the router's client list, or `arp -a`).
+Build with `GB_DEV_ADB=1 GB_DEV_ADB_KEY=$HOME/dev-adb/adb_keys` (your Mac's `~/.android/adbkey.pub`, public half only) to get
+developer settings on and your key placed in `/data/misc/adb` at boot.
 
-- A USB-C cable between two laptops gives no adb: both ends are USB hosts. Use Wi-Fi or an Ethernet adapter.
-- Not in a hand-over build: build again without the variable. `scripts/update_usb_macos.py` rewrites the `/oem`
-  partition each time, so switching a stick between the two variants takes seconds.
-- UNTESTED on hardware as of 2026-11-26. If `adb connect` is refused after boot, read the boot logs (GBLOG partition) for
-  `avc: denied` lines naming `adb_keys_file`, or fall back to Developer Options > Wireless debugging.
+FOUND ON HARDWARE (2026-11-26): adbd's plain TCP listener on port 5555 binds to `127.0.0.1` only (`/proc/net/tcp` shows
+`0100007F:15B3`), so another machine always gets "connection refused", even though the port is announced over mDNS. The
+reachable path is **Wireless debugging** (TLS, random port, announced as `_adb-tls-connect`). With `/data` in RAM it must be
+paired again after every boot:
+
+1. On the laptop: Settings > Developer options > Wireless debugging on, then "Pair device with pairing code".
+2. On the Mac: `adb pair <host>:<pairing port> <code>`; then `adb mdns services` shows the connect port;
+   `adb connect <ip>:<connect port>`. The laptop's mDNS name is `Android_XXXXXXXX.local` (it changes every boot), found with
+   `dns-sd -B _adb-tls-pairing._tcp local`.
+3. Screenshots: `adb exec-out screencap -p > shot.png`; `adb shell input tap X Y` drives the UI.
+
+A USB-C cable between two laptops gives no adb: both ends are USB hosts. Not in a hand-over build: build again without the
+variable. `scripts/update_usb_macos.py` rewrites `/oem` each time, so switching a stick between variants takes seconds.
 
 ### Skipping the setup wizard (dev builds only)
 
@@ -100,3 +106,16 @@ can exist than the newest recovery image; the build is then "old" in Google's ey
 download. Updates cannot be applied to these images. Ways past it without touching anything server-side: close or go back
 from the update page (the script is built to carry on), or skip the Wi-Fi step (the script has a "skip" result that leads
 to its no-network flow) and join Wi-Fi and sign in from the desktop afterwards. Neither is verified yet.
+
+### Update screen: what is actually going on, and the way around it (found on hardware, 2026-11-26)
+
+- This image has **no `update_engine`** (Android's A/B update service). Play services crashes with
+  `IllegalStateException: Failed to find update_engine` as soon as its update component runs after the first check-in. An
+  over-the-air update can therefore never be applied here, so the first-run wizard's REQUIRED "Update device" step is a dead end.
+- The wizard's **"finish setup later" flow does not have that step** (`ota_update` is `ifLifecycle="default"`). Launching it
+  (`am start --user 10 -n com.google.android.setupwizard/.deferred.DeferredTrampolineActivity`) shows "Finish Googlebook
+  setup" (Start / Remind me later), then "Set up using another device" (Skip), then "Getting your device ready...", then the
+  Google **Sign in** page. Verified by screenshots up to the sign-in page; nothing was entered.
+- `GB_SETUP_DEFERRED=1` makes first boot do that automatically: if setup is not complete, mark it complete, stop the
+  first-run wizard and open the deferred flow. Nothing is blocked from or faked to Google. Untested at first boot as of
+  2026-11-26; meant to become the default once it is.
