@@ -216,8 +216,8 @@ DEVSKIP = """
 # finished and stop the wizard, so a test boot lands on the desktop instead of the 15-minute wizard (which also demands a
 # network and a system update that cannot be applied here). The interactive user is not necessarily user 0 on this
 # system (the notes mention user 10), so the secure setting is written for 0, 10 and the current user; the ones that do not
-# exist just fail. Wi-Fi then has to be joined from the desktop, and a Google account added from Settings. ---
-service gb_devskip /system/bin/sh -c "settings put global device_provisioned 1; for u in 0 10 current; do settings put --user $u secure user_setup_complete 1; done; am force-stop --user all com.google.android.setupwizard; am force-stop --user all com.google.android.desktop.setupwizard; input keyevent KEYCODE_HOME"
+# exist just fail. No shell variables in that line: init expands a bare $name itself and rejects it. Wi-Fi then has to be joined from the desktop, and a Google account added from Settings. ---
+service gb_devskip /system/bin/sh -c "settings put global device_provisioned 1; settings put --user 0 secure user_setup_complete 1; settings put --user 10 secure user_setup_complete 1; settings put --user current secure user_setup_complete 1; am force-stop --user all com.google.android.setupwizard; am force-stop --user all com.google.android.desktop.setupwizard; input keyevent KEYCODE_HOME"
     user shell
     group shell
     seclabel u:r:shell:s0
