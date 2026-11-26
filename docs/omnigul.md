@@ -118,3 +118,33 @@ to its no-network flow) and join Wi-Fi and sign in from the desktop afterwards. 
 - `GB_SETUP_DEFERRED` (on by default since 2026-11-26; `GB_SETUP_DEFERRED=0` turns it off) makes first boot do that automatically: if setup is not complete, mark it complete, stop the
   first-run wizard and open the deferred flow. Nothing is blocked from or faked to Google. Confirmed at first boot on the Acer
   (2026-11-26: the service ran at boot and opened the deferred flow).
+
+## Build host workflow (the owner's setup, 2026-11-26)
+
+Builds run on an arm64 Ubuntu 26.10 VM (UTM on an Apple-silicon Mac, 6 cores, 8 GB RAM + swap, ~190 GB disk), reached with
+`ssh <user>@<build-vm>` (key login, passwordless sudo). Layout there: `~/gbos` is a plain copy of this repository (no `.git`);
+`~/googlebook-pixelbook` is the work area and holds the inputs, `kernel-out/` and `gbrunch-work/omnigul.raw`.
+
+From the repository root on the Mac (dry-run first with `-n -i`: `--delete` removes files on the VM):
+
+    rsync -az --delete --exclude=.git --exclude=__pycache__ --exclude=.DS_Store --exclude='*.raw' --exclude='*.img' \
+      --exclude='*.bin' --exclude='*.zip' --exclude='*.mhtml' --exclude=/omnigul/ --exclude=/logs/ --exclude=/evidence/ \
+      ./ <user>@<build-vm>:~/gbos/
+    ssh <user>@<build-vm> 'cd ~/gbos && sudo env "PATH=$HOME/.cargo/bin:$PATH" HOME=$HOME SKIP_DONOR=1 \
+      BOARD=omnigul KERNEL_LLVM=-21 ./build.sh'
+
+A rebuild with an unchanged kernel takes about 90 seconds; the first build took 15 minutes. Copy the result back with
+`rsync -t --sparse --partial <user>@<build-vm>:googlebook-pixelbook/gbrunch-work/omnigul.raw ./omnigul-<build>.raw` and compare
+`shasum -a 256` with `sha256sum` on the VM.
+
+Traps: the VM's `/tmp` is a 3.7 GB tmpfs, so big scratch files go in `~/scratch`; `pkill -f <name>` over ssh kills the ssh
+command itself because its own command line contains the name; run long jobs with `nohup` and poll a log; `sudo` on the Mac
+needs a password, so writing the USB stick (`scripts/update_usb_macos.py`, or `dd` to `/dev/rdiskN`) is done by the owner.
+The VM has the `amd64` architecture added to apt (needed for the GRUB modules and for `install/make_x86_sysroot.sh`).
+
+## Internal install, tested in QEMU (2026-11-26)
+
+`qemu/qemu_installer_test.sh` (with `TARGET=nvme MAINT_GIB=8 SECS=9000`) installs the image onto an emulated 64 GB NVMe disk in
+about 21 minutes under TCG; `qemu/qemu_internal_boot.sh <disk>` then boots that disk with no stick: UEFI, GRUB from the disk's
+own EFI partition, `gbdata=disk` from `install.cfg`, Android init through zygote and surfaceflinger, `/data` mounted from the
+disk, no panics. Not yet run on the Acer; see docs/ROADMAP.md for the open decision about ChromeOS.
