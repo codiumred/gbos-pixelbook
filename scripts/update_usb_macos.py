@@ -8,7 +8,15 @@ this script writes only:
   - Runtime partitions (reset to a fresh clean boot state): GBLOG, metadata,
     misc, frp_persist, desktop_security_persist, desktop_security_storage
   - Primary and Backup GPT tables
-  - Any other partition whose SHA-256 differs from --base (if --base is given)
+  - Any other partition that actually differs from what is already on the stick
+
+That last point used to require a separate --base image, and silently fell back to
+writing *only* the two bullets above when --base was not given -- which leaves
+system/vendor/boot/kernel stale on the stick with no warning if they changed between
+builds. Now, with --disk given, the script reads each partition straight off the
+attached stick to diff against, so there is no separate --base file to remember (and
+no way to forget it and get a silent partial update). --base still works, as an
+override for diffing against a file instead of the physical disk.
 
 Total written is ~690 MB instead of 28,759 MB (~25 seconds on a USB 3 stick).
 
@@ -107,11 +115,32 @@ def check_macos_usb_disk(disk_dev, min_size):
     return info
 
 
+def check_layout_matches(disk_parts_by_name, new_parts, skip_names):
+    """Every partition the new image and the disk share (other than ones being skipped, e.g. userdata) must sit at
+    the same offset and size. A previous version of this script checked only 4 hard-coded names; a stick whose
+    *other* partitions had moved (e.g. after a differently-laid-out build) would pass that check and then get a
+    partition's new content written at an offset the disk's own GPT does not actually have reserved for it."""
+    mismatches = []
+    for p in new_parts:
+        if p["name"] in skip_names:
+            continue
+        dp = disk_parts_by_name.get(p["name"])
+        if dp is None:
+            mismatches.append(f"{p['name']}: not present on the disk")
+        elif dp["offset"] != p["offset"] or dp["size"] != p["size"]:
+            mismatches.append(
+                f"{p['name']}: disk has offset={dp['offset']} size={dp['size']}, "
+                f"image has offset={p['offset']} size={p['size']}"
+            )
+    return mismatches
+
+
 def main():
     ap = argparse.ArgumentParser(description="Fast in-place Googlebook OS USB updater for macOS")
     ap.add_argument("--disk", help="Target whole disk device, e.g. /dev/disk4")
     ap.add_argument("--image", default="omnigul.raw", help="New raw image to write (default: omnigul.raw)")
-    ap.add_argument("--base", help="Optional previous raw image to diff all partitions against")
+    ap.add_argument("--base", help="Diff against this file instead of the attached disk "
+                                   "(e.g. to plan an update before the stick is in hand)")
     ap.add_argument("--include-userdata", action="store_true", help="Also write the 8 GB userdata partition")
     ap.add_argument("--write", action="store_true", help="Actually write to the USB stick (otherwise dry-run)")
     args = ap.parse_args()
@@ -121,15 +150,57 @@ def main():
         return 1
 
     img_len = os.path.getsize(args.image)
+    disk_dev = rdisk_dev = None
+    if args.disk:
+        disk_dev = args.disk
+        if disk_dev.startswith("/dev/rdisk"):
+            disk_dev = "/dev/disk" + disk_dev[len("/dev/rdisk"):]
+        rdisk_dev = "/dev/rdisk" + disk_dev[len("/dev/disk"):]
+
     with open(args.image, "rb") as f_new:
         gn = read_gpt(f_new)
-        f_old = open(args.base, "rb") if args.base else None
+        skip_names = {p["name"] for p in gn["parts"] if p["name"].startswith("userdata")} if not args.include_userdata else set()
+
+        # Diff source: an explicit --base file, or (by default, when --disk is given) the disk itself -- there is
+        # no silent third option that writes only ALWAYS_WRITE and skips everything else without saying so.
+        f_old = None
+        old_label = None
+        dev = None
+        if args.base:
+            f_old = open(args.base, "rb")
+            old_label = f"base image {args.base}"
+        elif disk_dev:
+            info = check_macos_usb_disk(disk_dev, img_len)
+            print(f"Target USB disk: {disk_dev} ({info.get('MediaName', 'USB')}, {info.get('TotalSize', 0) / (1024**3):.1f} GB)")
+            dev = open(rdisk_dev, "rb", buffering=0)
+            try:
+                gd = read_gpt(dev)
+            except Exception as e:
+                print(f"Error: cannot read an existing GPT on {disk_dev} ({e}). Do a full dd flash first.", file=sys.stderr)
+                dev.close()
+                return 1
+            disk_parts_by_name = {p["name"]: p for p in gd["parts"]}
+            mismatches = check_layout_matches(disk_parts_by_name, gn["parts"], skip_names)
+            if mismatches:
+                print(f"Disk {disk_dev}'s partition layout does not match {args.image} -- a partial update is not "
+                      f"safe (an untouched partition's bytes would end up at the wrong offset):", file=sys.stderr)
+                for m in mismatches:
+                    print(f"  {m}", file=sys.stderr)
+                print("Do a full dd flash first (see docs/omnigul.md); partial updates can resume after that.", file=sys.stderr)
+                dev.close()
+                return 1
+            f_old = dev
+            old_label = f"what is already on {disk_dev}"
+        else:
+            print("WARNING: no --disk and no --base, so there is nothing to diff against. Only the always-refreshed", file=sys.stderr)
+            print("partitions and the GPT tables will be planned -- system/vendor/boot/kernel will NOT be included", file=sys.stderr)
+            print("even if they changed. Pass --disk (recommended) or --base <previous .raw> instead.\n", file=sys.stderr)
+
         try:
-            go = read_gpt(f_old) if f_old else None
             plan = []
             for r in [gn["primary"]] + gn["parts"] + [gn["backup"]]:
                 name = r["name"]
-                if not args.include_userdata and name.startswith("userdata"):
+                if name in skip_names:
                     continue
                 why = None
                 if name.startswith("("):
@@ -138,7 +209,7 @@ def main():
                     why = "boot/oem/vendor or runtime state (always refreshed)"
                 elif f_old:
                     if range_sha256(f_new, r["offset"], r["size"]) != range_sha256(f_old, r["offset"], r["size"]):
-                        why = "changed vs base image"
+                        why = f"changed vs {old_label}"
                 if why:
                     plan.append({
                         "name": name,
@@ -147,30 +218,22 @@ def main():
                         "why": why,
                     })
         finally:
-            if f_old:
-                f_old.close()
+            if f_old is not None:
+                f_old.close()  # closes dev too, if that is what f_old is; reopened below before any write
 
         total_write = sum(p["size"] for p in plan)
-        print(f"Update plan for {args.image} ({img_len / (1024**3):.2f} GB total):")
+        print(f"\nUpdate plan for {args.image} ({img_len / (1024**3):.2f} GB total):")
         for p in plan:
             print(f"  {p['name']:28s}  {p['size'] / (1024**2):7.1f} MiB  @ {p['offset']:12d}  ({p['why']})")
         print(f"\nTotal to write: {total_write / (1024**2):.1f} MiB in {len(plan)} regions "
               f"(instead of {img_len / (1024**2):.1f} MiB full flash).\n")
 
-        if not args.disk:
+        if not disk_dev:
             print("External physical disks currently attached:")
             subprocess.run(["diskutil", "list", "external", "physical"], check=False)
             print("\nRe-run with: sudo python3 scripts/update_usb_macos.py --disk /dev/diskN --image "
                   f"{args.image} --write")
             return 0
-
-        disk_dev = args.disk
-        if disk_dev.startswith("/dev/rdisk"):
-            disk_dev = "/dev/disk" + disk_dev[len("/dev/rdisk"):]
-        rdisk_dev = "/dev/rdisk" + disk_dev[len("/dev/disk"):]
-
-        info = check_macos_usb_disk(disk_dev, img_len)
-        print(f"Target USB disk: {disk_dev} ({info.get('MediaName', 'USB')}, {info.get('TotalSize', 0) / (1024**3):.1f} GB)")
 
         if not args.write:
             print(f"Dry run complete. Add --write (with sudo) to update {disk_dev}.")
@@ -187,19 +250,17 @@ def main():
         ordered = [p for p in plan if not p["name"].startswith("(")] + [p for p in plan if p["name"].startswith("(")]
         t0 = time.time()
         chunk_sz = 4 * 1024 * 1024
+        # Reopen for writing: the diff-phase handle (if any) was read-only and is already closed above, and
+        # unmountDisk can invalidate a previously-open fd on the raw device on some macOS versions regardless.
         with open(rdisk_dev, "r+b", buffering=0) as dev:
-            # Verify existing disk already holds a Googlebook GPT with matching immutable partitions (super, boot_a, etc.)
+            # Re-verify immediately before writing: the disk could have changed since the diff phase above (a
+            # different stick now at the same /dev path, or re-plugged).
             try:
                 gd = read_gpt(dev)
-                disk_parts = {p["name"]: p for p in gd["parts"]}
-                for p in gn["parts"]:
-                    if p["name"] in ("boot_a", "super", "init_boot_a", "vendor_boot_a"):
-                        dp = disk_parts.get(p["name"])
-                        if not dp or dp["offset"] != p["offset"] or dp["size"] != p["size"]:
-                            raise RuntimeError(
-                                f"Disk {disk_dev} does not appear to have a matching Googlebook OS partition layout "
-                                f"(mismatch on {p['name']}). Please perform a full dd flash first."
-                            )
+                disk_parts_by_name = {p["name"]: p for p in gd["parts"]}
+                mismatches = check_layout_matches(disk_parts_by_name, gn["parts"], skip_names)
+                if mismatches:
+                    raise RuntimeError(f"layout mismatch on {mismatches[0]}; please perform a full dd flash first")
             except Exception as e:
                 print(f"Error verifying existing layout on {disk_dev}: {e}", file=sys.stderr)
                 return 1
