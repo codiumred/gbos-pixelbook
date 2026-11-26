@@ -186,17 +186,10 @@ on property:init.svc.vendor.camera-provider-2-7-legacy-wrapper=restarting
 """
 
 DEVADB = """
-# --- gbos DEV BUILD (GB_DEV_ADB=1 at build time; never in a build that is handed over): developer settings on, and the
-# developer's public key (/oem/adb_keys) placed in /data/misc/adb at boot. FOUND ON HARDWARE 2026-11-26: adbd's plain TCP
-# listener on port 5555 binds to 127.0.0.1 only, so it cannot be reached from another machine; the reachable path is
-# Wireless debugging (TLS, a random port announced over mDNS as _adb-tls-connect), which still needs pairing once per boot
-# while /data is in RAM. Two laptops joined by a USB-C cable get no adb either (both ends are USB hosts). ---
-on post-fs-data
-    mkdir /data/misc/adb 02750 system shell
-    copy /oem/adb_keys /data/misc/adb/adb_keys
-    chown system shell /data/misc/adb/adb_keys
-    chmod 0640 /data/misc/adb/adb_keys
-
+# --- gbos DEV BUILD (GB_DEV_ADB=1 at build time; off by default): developer options and USB/Wireless debugging switched on
+# at boot, so a test session can go straight to Settings > Developer options > Wireless debugging. FOUND ON HARDWARE
+# 2026-11-26: adbd's plain TCP port is loopback-only and a pre-authorised key does not skip pairing, so nothing more than
+# this is done; pairing is once per boot while /data is in RAM (docs/omnigul.md). ---
 service gb_devadb /system/bin/sh -c "settings put global development_settings_enabled 1; settings put global adb_enabled 1"
     user shell
     group shell
@@ -205,10 +198,7 @@ service gb_devadb /system/bin/sh -c "settings put global development_settings_en
     disabled
 
 on property:sys.boot_completed=1
-    setprop service.adb.tcp.port 5555
-    setprop persist.adb.tcp.port 5555
     start gb_devadb
-    restart adbd
 """
 
 DEVSKIP = """
@@ -229,7 +219,7 @@ on property:sys.boot_completed=1
 """
 
 DEFERRED = """
-# --- gbos: finish setup later (GB_SETUP_DEFERRED=1 at build time). Google's first-run wizard asks Google whether a newer
+# --- gbos: finish setup later (on by default; GB_SETUP_DEFERRED=0 at build time turns it off). Google's first-run wizard asks Google whether a newer
 # system image exists and shows a required "Update device" page when one does. This image has no update_engine (Play services
 # crashes with "Failed to find update_engine"), so that update can never be applied and the page is a dead end. The wizard's
 # own "finish setup later" flow has no such step (the script marks it ifLifecycle=default) and carries on with quick-start,
@@ -277,7 +267,7 @@ def rc(text):
         text = text.rstrip("\n") + "\n" + DEVADB
     if os.environ.get("GB_DEV_SKIP_SETUP") == "1" and "gbos DEV BUILD, SKIP SETUP" not in text:
         text = text.rstrip("\n") + "\n" + DEVSKIP
-    if os.environ.get("GB_SETUP_DEFERRED") == "1" and "gbos: finish setup later" not in text:
+    if os.environ.get("GB_SETUP_DEFERRED", "1") == "1" and "gbos: finish setup later" not in text:
         text = text.rstrip("\n") + "\n" + DEFERRED
     if "pixelbook: where /data lives" not in text:
         first = text.index("\non early-init\n") + 1     # gbrunch's own early-init action
@@ -453,13 +443,6 @@ if [ -n "${EVE_OVERLAY_DIR:-}" ] && [ -d "$EVE_OVERLAY_DIR" ]; then
 		done
 		echo "overlay /oem/overlay/$f ($lbl)"
 	done
-fi
-# 5. dev builds only: the adb key that init copies into /data/misc/adb at boot (DEVADB in the rc patch above)
-if [ "${GB_DEV_ADB:-0}" = 1 ]; then
-	[ -f "${GB_DEV_ADB_KEY:-}" ] || { echo "GB_DEV_ADB=1 needs GB_DEV_ADB_KEY=<adb public key file, e.g. ~/.android/adbkey.pub>"; exit 1; }
-	install -m 0644 -o 0 -g 0 "$GB_DEV_ADB_KEY" "$M/adb_keys"
-	setfattr -n security.selinux -v "u:object_r:vendor_file:s0" "$M/adb_keys"
-	echo "DEV BUILD: /oem/adb_keys installed; adb over TCP 5555 with that key from boot"
 fi
 grep -n "cppreopt" "$M/init.gbrunch.rc" | head -5
 grep -n "/data " "$M/fstab.android-desktop"

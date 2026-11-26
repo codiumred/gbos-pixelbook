@@ -72,8 +72,7 @@ starts a wipe back to verified mode.
 
 ## Test sessions: adb (dev builds only)
 
-Build with `GB_DEV_ADB=1 GB_DEV_ADB_KEY=$HOME/dev-adb/adb_keys` (your Mac's `~/.android/adbkey.pub`, public half only) to get
-developer settings on and your key placed in `/data/misc/adb` at boot.
+Build with `GB_DEV_ADB=1` (off by default) to have developer options and debugging switched on at boot.
 
 FOUND ON HARDWARE (2026-11-26): adbd's plain TCP listener on port 5555 binds to `127.0.0.1` only (`/proc/net/tcp` shows
 `0100007F:15B3`), so another machine always gets "connection refused", even though the port is announced over mDNS. The
@@ -116,6 +115,6 @@ to its no-network flow) and join Wi-Fi and sign in from the desktop afterwards. 
   (`am start --user 10 -n com.google.android.setupwizard/.deferred.DeferredTrampolineActivity`) shows "Finish Googlebook
   setup" (Start / Remind me later), then "Set up using another device" (Skip), then "Getting your device ready...", then the
   Google **Sign in** page. Verified by screenshots up to the sign-in page; nothing was entered.
-- `GB_SETUP_DEFERRED=1` makes first boot do that automatically: if setup is not complete, mark it complete, stop the
-  first-run wizard and open the deferred flow. Nothing is blocked from or faked to Google. Untested at first boot as of
-  2026-11-26; meant to become the default once it is.
+- `GB_SETUP_DEFERRED` (on by default since 2026-11-26; `GB_SETUP_DEFERRED=0` turns it off) makes first boot do that automatically: if setup is not complete, mark it complete, stop the
+  first-run wizard and open the deferred flow. Nothing is blocked from or faked to Google. Confirmed at first boot on the Acer
+  (2026-11-26: the service ran at boot and opened the deferred flow).

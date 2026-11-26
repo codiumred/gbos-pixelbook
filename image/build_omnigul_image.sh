@@ -111,6 +111,20 @@ SAFE="$COMMON module_blacklist=$BL,snd_sof_pci_intel_tgl"
 echo "$DEV" > "$W/omnigul-cmdline.txt"
 SUSPENDDBG="no_console_suspend pm_debug_messages"
 CRASH="panic=10 panic_on_oops=1 softlockup_panic=1 hardlockup_panic=1 nmi_watchdog=1 watchdog_thresh=5 rcupdate.rcu_cpu_stall_timeout=10 sysctl.kernel.panic_on_rcu_stall=1 hung_task_panic=1 hung_task_timeout_secs=60"
+# 3b. internal-install initramfs (install/): GRUB's "Install to the internal disk" entry boots our kernel with it. The tools
+#     inside must be x86-64. On an x86 build host the host's own are used; on any other host (the arm64 VM) an x86 sysroot
+#     is unpacked first (install/make_x86_sysroot.sh, needs the amd64 architecture in apt). NVMe and USB storage are
+#     built into the kernel, so no modules are added. GB_MAINT_GIB (default 8) is the space reserved at the end of the
+#     disk for the maintenance/update system; 0 reserves nothing.
+GB_MAINT_GIB="${GB_MAINT_GIB:-8}"
+if [ "$(uname -m)" = x86_64 ] && [ -z "${X86_SYSROOT:-}" ]; then
+	bash "$HERE/install/build_installer_initramfs.sh" "$B/installer.gz"
+else
+	XS="${X86_SYSROOT:-$W/x86sysroot}"
+	[ -d "$XS/usr" ] || bash "$HERE/install/make_x86_sysroot.sh" "$XS"
+	SYSROOT="$XS" bash "$HERE/install/build_installer_initramfs.sh" "$B/installer.gz"
+fi
+
 cat > "$B/grub.cfg" <<EOF
 set timeout=5
 set default=0
@@ -123,6 +137,13 @@ regexp --set=1:gb_disk '^[(]?([^,()]+),' "\$root"
 probe --set=gb_boot_uuid --part-uuid "(\$gb_disk,gpt13)"
 if [ -z "\$gb_boot_uuid" ]; then set gb_boot_uuid=$UUID0; fi
 set gb_data=ram
+# result of the last run of the internal installer started from this USB stick
+if [ -f /EFI/GBRUNCH/install-result.txt ]; then
+ cat /EFI/GBRUNCH/install-result.txt
+ echo
+ echo 'The menu follows in 15 seconds (any key: now).'
+ sleep --interruptible 15
+fi
 if [ -f /EFI/GBRUNCH/install.cfg ]; then source /EFI/GBRUNCH/install.cfg; fi
 export gb_boot_uuid
 export gb_data
@@ -141,6 +162,47 @@ menuentry 'Googlebook OS, safe mode: internal audio off' {
  linux /EFI/GBRUNCH/kernel $SAFE androidboot.boot_part_uuid=\$gb_boot_uuid androidboot.gbdata=\$gb_data androidboot.gbaudio=0
  initrd /EFI/GBRUNCH/initrd.gz
 }
+if [ "\$gb_data" = ram ]; then
+menuentry 'Install to the internal disk (erases ChromeOS and everything on it)' {
+ echo 'This copies Googlebook OS from this USB stick to the internal NVMe disk.'
+ echo 'EVERYTHING on the internal disk is erased, including ChromeOS and its data.'
+ echo 'To go back to ChromeOS later you need a ChromeOS recovery USB stick.'
+ echo 'App data then lives on the internal disk and survives restarts.'
+ echo
+ echo 'The install takes about 10 to 25 minutes and the screen does not change while it runs.'
+ echo 'Keep the charger connected. When it is done the laptop turns itself off:'
+ echo 'then remove the USB stick and turn it on (CTRL+L at the developer screen).'
+ echo 'If it restarts instead, the next start of this USB stick shows what went wrong.'
+ echo
+ echo -n 'Type ERASE and press Enter to start, or press Enter to go back: '
+ read gb_answer
+ if [ "\$gb_answer" = ERASE ]; then
+  echo
+  echo 'Installing. Do not turn the laptop off.'
+  linux /EFI/GBRUNCH/kernel rdinit=/init androidboot.boot_part_uuid=\$gb_boot_uuid gb_maint_gib=$GB_MAINT_GIB loglevel=3
+  initrd /EFI/GBRUNCH/installer.gz
+  boot
+ fi
+}
+menuentry 'Update the internal disk from this USB stick (keeps apps and data)' {
+ echo 'This replaces the system on the internal disk with the one on this USB stick.'
+ echo 'Apps, accounts, settings and files on the internal disk are kept.'
+ echo 'It only works on an internal install made by this installer (same partition layout).'
+ echo
+ echo 'It takes about 10 minutes and the screen does not change while it runs.'
+ echo 'Keep the charger connected. When it is done the laptop turns itself off.'
+ echo
+ echo -n 'Type UPDATE and press Enter to start, or press Enter to go back: '
+ read gb_answer
+ if [ "\$gb_answer" = UPDATE ]; then
+  echo
+  echo 'Updating. Do not turn the laptop off.'
+  linux /EFI/GBRUNCH/kernel rdinit=/init androidboot.boot_part_uuid=\$gb_boot_uuid gb_install=update loglevel=3
+  initrd /EFI/GBRUNCH/installer.gz
+  boot
+ fi
+}
+fi
 submenu 'Debug and test options' --id debug {
  menuentry 'Crash capture (reboots itself after a freeze and keeps the kernel log)' {
   echo 'If it freezes it should reboot within a minute. If not, press Refresh+Power (not a long power press).'
@@ -238,17 +300,6 @@ while read -r s t c p _; do
 	RULES+=("$s" "$t" "$c" "$p")
 done < "$HERE/policy/rules.txt"
 "$TOOL" "$B/vcfg/precompiled_sepolicy.in" "$B/vcfg/precompiled_sepolicy" "${RULES[@]}" | tee "$B/policy-changes.txt"
-if [ "${GB_DEV_ADB:-0}" = 1 ]; then
-	# dev build only (see DEVADB in patch_oem.sh): let init put the pre-authorised adb key in place. Best effort: the
-	# tool stops on a type it does not know, and then the build simply goes on without these rules.
-	if "$TOOL" "$B/vcfg/precompiled_sepolicy" "$B/vcfg/precompiled_sepolicy.dev" \
-		init adb_keys_file dir search,write,add_name,getattr,open,read,setattr \
-		init adb_keys_file file create,write,open,getattr,setattr,read | tee -a "$B/policy-changes.txt"; then
-		mv "$B/vcfg/precompiled_sepolicy.dev" "$B/vcfg/precompiled_sepolicy"
-	else
-		echo "WARNING: dev adb SELinux rules not applied (unknown type/class); the pre-authorised adb key may not be copied at boot"
-	fi
-fi
 ARGS+=("etc/selinux/precompiled_sepolicy=$B/vcfg/precompiled_sepolicy:$CFGLBL")
 python3 "$IMG/vendor_overlay.py" "$W/omnigul.raw" "$B/vendor" "${ARGS[@]}"
 
@@ -267,6 +318,17 @@ mcopy -o -i "$W/omnigul.raw@@$OFF" "$O/arch/x86/boot/bzImage" ::/EFI/GBRUNCH/ker
 mcopy -o -i "$W/omnigul.raw@@$OFF" "$W/omnigul-initrd.gz" ::/EFI/GBRUNCH/initrd.gz
 mcopy -o -i "$W/omnigul.raw@@$OFF" "$B/grub.cfg" ::/EFI/GBRUNCH/grub.cfg
 mcopy -o -i "$W/omnigul.raw@@$OFF" "$B/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+mcopy -o -i "$W/omnigul.raw@@$OFF" "$B/installer.gz" ::/EFI/GBRUNCH/installer.gz
+# Pristine copies of the two runtime partitions that are not all zeros (an empty ext4 /metadata and an empty FAT log
+# partition, ~100 KB compressed), taken from the freshly assembled image: install/install_to_disk.sh writes these instead
+# of whatever state a used USB stick has accumulated.
+mkdir -p "$B/pristine"
+for p in metadata GBLOG; do
+	read -r ps pz < <(sfdisk -d "$W/native.raw" | sed -nE "s/.*start= *([0-9]+), size= *([0-9]+),.*name=\"$p\".*/\1 \2/p")
+	dd if="$W/native.raw" bs=512 skip="$ps" count="$pz" status=none | gzip -9n > "$B/pristine/$p.img.gz"
+done
+mmd -D s -i "$W/omnigul.raw@@$OFF" ::/EFI/GBRUNCH/pristine 2>/dev/null || true
+mcopy -o -i "$W/omnigul.raw@@$OFF" "$B/pristine/metadata.img.gz" "$B/pristine/GBLOG.img.gz" ::/EFI/GBRUNCH/pristine/
 mdir -i "$W/omnigul.raw@@$OFF" ::/EFI/GBRUNCH | sed -n 4,12p
 ls -la "$W/omnigul.raw"
 sha256sum "$O/arch/x86/boot/bzImage" "$W/omnigul-initrd.gz" | sed "s#$W/##; s#$O/##" | tee "$B/boot-files.sha256"

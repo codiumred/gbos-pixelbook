@@ -1,6 +1,8 @@
 #!/bin/bash
 # /init of the installer initramfs (install/build_installer_initramfs.sh). Started by GRUB's "Install to the internal
-# eMMC" entry after the user typed ERASE there. Google's kernel has no text console on the screen, so this runs
+# disk" entry after the user typed ERASE there. The target is the internal NVMe disk when there is one (the Omnigul),
+# otherwise the eMMC (the Pixelbook); gb_target=<device name, e.g. nvme0n1> on the kernel command line overrides that,
+# and gb_maint_gib=<n> reserves n GiB at the end of the disk for the maintenance system (see install_to_disk.sh). Google's kernel has no text console on the screen, so this runs
 # without output: the screen keeps showing GRUB's last message. The result goes to the USB stick's EFI partition
 # (/EFI/GBRUNCH/install-result.txt and install-log.txt), which the stick's boot menu shows on its next start.
 # Success: power off. Failure: restart (into the stick's menu, which then shows what went wrong).
@@ -14,8 +16,10 @@ LOG=/tmp/install.log
 log() { echo "$(date -u +%T) $*" | tee -a "$LOG"; }
 log "installer started: $(cat /proc/cmdline)"
 
-# the eMMC controller driver (Google's vendor modules, not built into the kernel)
-for m in cqhci sdhci-uhs2 sdhci-pci; do insmod "/modules/$m.ko" >> "$LOG" 2>&1 || log "insmod $m failed"; done
+# the eMMC controller driver (Google's vendor modules, not built into the kernel). Only present for the Pixelbook: NVMe and
+# USB storage are built into the kernel.
+for m in cqhci sdhci-uhs2 sdhci-pci; do [ -f "/modules/$m.ko" ] && { insmod "/modules/$m.ko" >> "$LOG" 2>&1 || log "insmod $m failed"; }; done
+tgt_pref="$(sed -n 's/.*gb_target=\([^ ]*\).*/\1/p' /proc/cmdline)"
 
 want="$(sed -n 's/.*androidboot\.boot_part_uuid=\([^ ]*\).*/\1/p' /proc/cmdline | tr 'A-Z' 'a-z')"
 SRC=""; TGT=""
@@ -28,13 +32,16 @@ for i in $(seq 1 30); do	# USB and eMMC devices appear asynchronously
 		u="$(sfdisk -d "/dev/$n" 2>/dev/null | sed -nE 's/^[^ ]*[^0-9]13 : .*uuid=([0-9A-Fa-f-]+).*/\1/p' | tr 'A-Z' 'a-z')"
 		[ -n "$want" ] && [ "$u" = "$want" ] && SRC="/dev/$n"
 	done
-	if [ -b /dev/mmcblk0 ] && [ "$(cat /sys/block/mmcblk0/device/type 2>/dev/null)" = MMC ]; then TGT=/dev/mmcblk0; fi
+	if [ -n "$tgt_pref" ]; then
+		[ -b "/dev/$tgt_pref" ] && TGT="/dev/$tgt_pref"
+	elif [ -b /dev/nvme0n1 ]; then TGT=/dev/nvme0n1
+	elif [ -b /dev/mmcblk0 ] && [ "$(cat /sys/block/mmcblk0/device/type 2>/dev/null)" = MMC ]; then TGT=/dev/mmcblk0; fi
 	[ -n "$SRC" ] && [ -n "$TGT" ] && break
 	sleep 1
 done
 log "source=$SRC target=$TGT"
 [ -n "$SRC" ] && [ -n "$TGT" ] || { log "block devices: $(ls /sys/block | tr "
-" " ")"; ls -l /dev | grep -E "sd|mmc" >> "$LOG"; for d in /sys/block/sd* /sys/block/mmcblk*; do [ -e "$d" ] && log "$d: $(cat $d/size 2>/dev/null) sectors, dev=$(cat $d/dev 2>/dev/null)"; done; }
+" " ")"; ls -l /dev | grep -E "sd|mmc|nvme" >> "$LOG"; for d in /sys/block/sd* /sys/block/mmcblk* /sys/block/nvme*; do [ -e "$d" ] && log "$d: $(cat $d/size 2>/dev/null) sectors, dev=$(cat $d/dev 2>/dev/null)"; done; }
 
 result() {	# <text>: write result and log to the stick's EFI partition
 	[ -n "$SRC" ] || return
@@ -48,21 +55,22 @@ result() {	# <text>: write result and log to the stick's EFI partition
 }
 
 if [ -z "$SRC" ] || [ -z "$TGT" ]; then
-	log "could not find the USB stick ($want) or the internal eMMC"
-	result "INSTALL FAILED: the USB stick or the internal eMMC was not found. Nothing was written."
+	log "could not find the USB stick ($want) or the internal disk"
+	result "INSTALL FAILED: the USB stick or the internal disk was not found. Nothing was written."
 	sleep 3; reboot -f
 fi
 if [ "$SRC" = "$TGT" ]; then
-	result "INSTALL FAILED: started from the internal eMMC itself. Nothing was written."
+	result "INSTALL FAILED: started from the internal disk itself. Nothing was written."
 	sleep 3; reboot -f
 fi
 
 MODE=""; grep -q "gb_install=update" /proc/cmdline && MODE=--update
 log "mode: ${MODE:-fresh install}"
-if INSTALL_LOG=/tmp/install-steps.log bash /installer/install_to_disk.sh --yes $MODE "$SRC" "$TGT" >> "$LOG" 2>&1; then
+MAINT_GIB="$(sed -n 's/.*gb_maint_gib=\([0-9]*\).*/\1/p' /proc/cmdline)"
+if MAINT_GIB="${MAINT_GIB:-0}" INSTALL_LOG=/tmp/install-steps.log bash /installer/install_to_disk.sh --yes $MODE "$SRC" "$TGT" >> "$LOG" 2>&1; then
 	cat /tmp/install-steps.log >> "$LOG" 2>/dev/null
 	if [ -n "$MODE" ]; then what="UPDATE SUCCEEDED"; else what="INSTALL SUCCEEDED"; fi
-	result "$what $(date -u '+%F %T UTC'): Googlebook OS is on the internal eMMC. Remove the USB stick and turn the Pixelbook on."
+	result "$what $(date -u '+%F %T UTC'): Googlebook OS is on the internal disk. Remove the USB stick and turn the computer on."
 	sync; sleep 2; poweroff -f
 else
 	cat /tmp/install-steps.log >> "$LOG" 2>/dev/null
