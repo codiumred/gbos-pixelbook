@@ -39,7 +39,11 @@ GOOGLE_KERNEL_RELEASE=6.18.21-android17-5-g3938c8d97142-ab16302624
 KERNEL_TAG=android17-6.18-2026-06_r52
 KERNEL_COMMIT_PREFIX=3938c8d97142
 
-# gbrunch (compatibility kit, assembler, policy tool), at a pinned commit.
+# gbrunch (compatibility kit, assembler, policy tool). The three files this build actually uses are vendored in
+# third_party/gbrunch/ (see its README) rather than cloned live: upstream went quiet 2026-10-12 and is a single-
+# author, single-device project, so depending on it staying reachable was the wrong trade. GBRUNCH_URL/_COMMIT
+# below are kept only as provenance and for the weekly check-recovery.yml job, which clones the live repo just to
+# watch whether it ever moves again.
 GBRUNCH_URL="${GBRUNCH_URL:-https://github.com/danbyumagic/gbrunch.git}"
 GBRUNCH_COMMIT=4523889706b598d4f8c7380cb74bbac68ef3ac4e
 GBRUNCH_KIT_SHA=ba6eac2e2c1482bb3b0e4f4c1aee658b1dc488cce54e5ccbb2726e01fa3376c3
