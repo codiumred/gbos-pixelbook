@@ -69,3 +69,16 @@ given.
 Power on with the stick plugged in. At the developer-mode screen press **CTRL+L**, then **Esc** at the
 MrChromebox/edk2 logo for the boot menu, and pick the USB stick. Never press Space on the developer-mode screen: it
 starts a wipe back to verified mode.
+
+## Test sessions: adb without taps (dev builds only)
+
+A normal image starts with `/data` in RAM, so Developer Options, Wi-Fi and adb pairing are gone after every boot. For a
+test session build with `GB_DEV_ADB=1 GB_DEV_ADB_KEY=$HOME/dev-adb/adb_keys` (the key is your Mac's `~/.android/adbkey.pub`,
+public half only): the image then starts adbd on TCP 5555 at boot, accepting only that key. After the laptop has joined
+Wi-Fi: `adb connect <laptop-ip>:5555` (find the address in the router's client list, or `arp -a`).
+
+- A USB-C cable between two laptops gives no adb: both ends are USB hosts. Use Wi-Fi or an Ethernet adapter.
+- Not in a hand-over build: build again without the variable. `scripts/update_usb_macos.py` rewrites the `/oem`
+  partition each time, so switching a stick between the two variants takes seconds.
+- UNTESTED on hardware as of 2026-11-26. If `adb connect` is refused after boot, read the boot logs (GBLOG partition) for
+  `avc: denied` lines naming `adb_keys_file`, or fall back to Developer Options > Wireless debugging.
