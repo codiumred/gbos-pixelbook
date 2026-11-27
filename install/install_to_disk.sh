@@ -136,12 +136,20 @@ fi
 S_START=""; S_SIZE=""; STATE_DEV=""; STATE_LOOP=""
 open_state() {	# sets STATE_DEV to the node (or loop device, for a file target) of ChromeOS's data partition
 	if [ -b "$DST" ]; then
-		local d sys
+		local d sys want have
 		d="$(readlink -f "$DST")"
 		case "$d" in *[0-9]) STATE_DEV="${d}p1" ;; *) STATE_DEV="${d}1" ;; esac
-		if [ ! -b "$STATE_DEV" ]; then	# the installer's /dev is filled by mdev at start: a partition made later has no node
-			sys="/sys/class/block/${STATE_DEV##*/}/dev"
-			if [ -r "$sys" ]; then mknod "$STATE_DEV" b "$(sed 's/:.*//' "$sys")" "$(sed 's/.*://' "$sys")" 2>/dev/null || true; fi
+		# The installer's /dev was filled by mdev at start. After the table is rewritten and re-read the kernel may give
+		# partition 1 a new device number, and the old node then points at something else (seen: an e2fsck of the old node
+		# at the end of an install failed with "bad magic"). So make the node match what sysfs says now.
+		sys="/sys/class/block/${STATE_DEV##*/}/dev"
+		if [ -r "$sys" ]; then
+			want="$(cat "$sys")"
+			have=""; [ -b "$STATE_DEV" ] && have="$(( 0x$(stat -c %t "$STATE_DEV") )):$(( 0x$(stat -c %T "$STATE_DEV") ))"
+			if [ "$want" != "$have" ]; then
+				rm -f "$STATE_DEV"
+				mknod "$STATE_DEV" b "${want%%:*}" "${want##*:}" 2>/dev/null || true
+			fi
 		fi
 		[ -b "$STATE_DEV" ] || die "cannot find ChromeOS's data partition ($STATE_DEV)"
 	else
@@ -188,6 +196,12 @@ if [ $LAYOUT = beside ] && [ $UPDATE = 0 ]; then
 	fi
 	# ChromeOS's data: is the file system healthy, and does what is in it fit into STATE_GIB? (read only)
 	open_state
+	# Newer ChromeOS keeps its data in an LVM volume group inside this partition, not a plain ext4: it cannot be shrunk here
+	fstype="$(blkid -o value -s TYPE "$STATE_DEV" 2>/dev/null || true)"
+	case "$fstype" in
+		ext2|ext3|ext4) ;;
+		*) die "ChromeOS's data partition is '${fstype:-unknown}', not ext4 (newer ChromeOS keeps its data in LVM), so it cannot be shrunk safely; nothing was written. Use the install that erases ChromeOS, and keep a ChromeOS recovery USB stick" ;;
+	esac
 	rc=0; e2fsck -fn "$STATE_DEV" >> "$LOG" 2>&1 || rc=$?
 	[ $rc = 0 ] || die "ChromeOS's data partition has file system errors (e2fsck exit $rc). Start ChromeOS, shut it down normally (not by the power button) and try again; nothing was written"
 	MINBLK=$(resize2fs -f -P "$STATE_DEV" 2>&1 | sed -n 's/.*minimum size of the filesystem: *//p')

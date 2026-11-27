@@ -129,7 +129,7 @@ else
 fi
 
 cat > "$B/grub.cfg" <<EOF
-set timeout=5
+set timeout=${GB_MENU_TIMEOUT:-30}
 set default=0
 insmod regexp
 insmod probe
@@ -175,7 +175,7 @@ menuentry 'Check the internal disk first (changes nothing; shows what the instal
  initrd /EFI/GBRUNCH/installer.gz
  boot
 }
-menuentry 'Install to the internal disk, keeping ChromeOS (recommended)' {
+menuentry 'Install to the internal disk, keeping ChromeOS (only if the check passes; not possible on LVM ChromeOS)' {
  echo 'This installs Googlebook OS on the internal NVMe disk next to ChromeOS. ChromeOS stays and'
  echo 'keeps working: its data partition is made smaller (its files are kept, up to $GB_STATE_GIB GB),'
  echo 'and Googlebook OS gets the space that frees up. The old partition table is saved on this USB stick.'

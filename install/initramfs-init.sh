@@ -79,7 +79,7 @@ if MAINT_GIB="${MAINT_GIB:-0}" STATE_GIB="${STATE_GIB:-32}" INSTALL_LOG=/tmp/ins
 		result "CHECK PASSED $(date -u '+%F %T UTC'): nothing was written to the internal disk. The installation would do this:"
 		sync; sleep 2; reboot -f
 	fi
-	if [ -n "$MODE" ]; then what="UPDATE SUCCEEDED"; else what="INSTALL SUCCEEDED"; fi
+	case "$MODE" in --update) what="UPDATE SUCCEEDED" ;; *) what="INSTALL SUCCEEDED" ;; esac
 	result "$what $(date -u '+%F %T UTC'): Googlebook OS is on the internal disk. Remove the USB stick and turn the computer on."
 	sync; sleep 2; poweroff -f
 else
