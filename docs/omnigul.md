@@ -149,7 +149,11 @@ about 21 minutes under TCG; `qemu/qemu_internal_boot.sh <disk>` then boots that 
 own EFI partition, `gbdata=disk` from `install.cfg`, Android init through zygote and surfaceflinger, `/data` mounted from the
 disk, no panics. Not yet run on the Acer.
 
-## Internal install beside ChromeOS (decided 2026-11-26, built and tested in QEMU, not yet run on the Acer)
+## Internal install beside ChromeOS (decided 2026-11-26, built and tested in QEMU; **does not work on the Acer**, see below)
+
+VERIFIED 2026-11-27 on the Acer: the check stops with `/dev/nvme0n1p1 contains a LVM2_member file system`. ChromeOS's STATE is an LVM
+physical volume here, not ext4, so it cannot be shrunk by this method. The installer now refuses non-ext4 STATE with a clear message
+(commit 42b743d); the owner chose the classic install (erases ChromeOS, recovery USB made). The rest of this section holds for ext4 ChromeOS only.
 
 The owner chose to keep ChromeOS as a one-key fallback for his father instead of wiping it. Design and checks:
 - **Disk (read over adb from the Acer):** STATE (partition 1, 230 GiB) lies between ChromeOS's small partitions and `MINIOS-B`,

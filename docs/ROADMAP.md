@@ -14,7 +14,11 @@ Boots to the desktop; sound, touchpad, top-row keys work (owner, 2026-11-26); Wi
   init, apexd, keystore2, zygote, surfaceflinger started, `/data` mounted from the disk, no panics.
 
 ## Next, in order
-1. **Decided 2026-11-26: install beside ChromeOS** (the owner wants a one-key way back for his father). Built: STATE is checked
+1. **SUPERSEDED 2026-11-27: the beside install does not work on the Acer, so ChromeOS is erased (classic install, recovery USB made).**
+   VERIFIED on the Acer: "Check the internal disk first" reported `/dev/nvme0n1p1 contains a LVM2_member file system`: newer ChromeOS
+   keeps its data in LVM inside STATE, which `resize2fs` cannot shrink (our QEMU stand-in wrongly used plain ext4). The installer now
+   refuses with that reason. Shrinking LVM (encrypted thin volumes) was judged too risky. Text below is the old plan, kept for ext4 ChromeOS.
+   Earlier text: **Decided 2026-11-26: install beside ChromeOS** (the owner wants a one-key way back for his father). Built: STATE is checked
    and shrunk (default 32 GiB, files kept), our partitions are appended at 13+, names and types that clash with ChromeOS's are
    left out, GRUB finds boot_a through `gb_bootpart` in `install.cfg`, the old table is saved (stick and `GB-ESP`), `--plan`
    writes nothing. Tested on a stand-in disk with the Acer's real table (`install/test_layout.sh`, `CHROMEOS=1

@@ -135,7 +135,7 @@ echo "$DEV" > "$W/eve-cmdline.txt"
 SUSPENDDBG="no_console_suspend pm_debug_messages"
 CRASH="panic=10 panic_on_oops=1 softlockup_panic=1 hardlockup_panic=1 nmi_watchdog=1 watchdog_thresh=5 rcupdate.rcu_cpu_stall_timeout=10 sysctl.kernel.panic_on_rcu_stall=1 hung_task_panic=1 hung_task_timeout_secs=60"
 cat > "$W/eve/grub.cfg" <<EOF
-set timeout=5
+set timeout=30
 set default=0
 insmod regexp
 insmod probe

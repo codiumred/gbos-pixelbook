@@ -26,7 +26,7 @@ The firmware's developer screen starts the default choice after its timeout. In 
 `crossystem dev_default_boot`. This stores a setting in the firmware's non-volatile memory, not on the disk, so it survives an
 install. (Value names differ between firmware generations; the first form is the current one.)
 
-## If ChromeOS was kept next to Googlebook OS (the "keeping ChromeOS" install, the default for the Omnigul)
+## If ChromeOS was kept next to Googlebook OS (the "keeping ChromeOS" install; NOT possible on the Acer, whose ChromeOS data is LVM)
 What the install did (`install/install_to_disk.sh --beside-chromeos`, tested on a stand-in disk with the Acer's real partition
 table, not yet on the laptop): ChromeOS's data partition (STATE, partition 1) was checked and shrunk to 32 GiB, **its files
 kept**; Googlebook OS's partitions were appended after it, numbered 13 and up, in the space that freed up. ChromeOS's other
