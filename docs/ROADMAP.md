@@ -1,6 +1,6 @@
 # Roadmap and open decisions
 
-Kept so nothing the owner asked for gets lost between sessions. Last updated 2026-11-26. "Owner" = the person whose laptops
+Kept so nothing the owner asked for gets lost between sessions. Last updated 2026-11-26 (late). "Owner" = the person whose laptops
 these are; items marked **DECIDE** need an answer before work starts.
 
 ## Done and verified on hardware (the Acer, USB stick)
@@ -14,12 +14,15 @@ Boots to the desktop; sound, touchpad, top-row keys work (owner, 2026-11-26); Wi
   init, apexd, keystore2, zygote, surfaceflinger started, `/data` mounted from the disk, no panics.
 
 ## Next, in order
-1. **DECIDE: wipe ChromeOS, or install beside it.** Layout of the Acer's disk (read over adb): STATE (data, 230 GB) is
-   partition 1, KERN/ROOT A and B, EFI-SYSTEM, OEM, MINIOS A and B around it; MINIOS-B is the last partition. Beside-ChromeOS
-   needs: powerwash-and-shrink STATE (new size about 30 GB; ChromeOS recreates it, its data is lost), append our partitions
-   after it (numbers 13+), skip our unused leftover partitions (KERN-B, ROOT-B), make GRUB find boot_a by a number written to
-   `install.cfg` instead of the fixed `gpt13`, and make `--update` compare layouts by name instead of by number and offset.
-   Recommendation: do it; a non-technical user then has a one-key way back, and the worst failure is the recovery stick.
+1. **Decided 2026-11-26: install beside ChromeOS** (the owner wants a one-key way back for his father). Built: STATE is checked
+   and shrunk (default 32 GiB, files kept), our partitions are appended at 13+, names and types that clash with ChromeOS's are
+   left out, GRUB finds boot_a through `gb_bootpart` in `install.cfg`, the old table is saved (stick and `GB-ESP`), `--plan`
+   writes nothing. Tested on a stand-in disk with the Acer's real table (`install/test_layout.sh`, `CHROMEOS=1
+   qemu/qemu_installer_test.sh`). **Still to do on the laptop, in this order:** (a) the owner makes a ChromeOS recovery USB
+   stick; (b) shut ChromeOS down normally, boot the stick, run "Check the internal disk first" and read the plan; (c) run the
+   install; (d) see which entry the firmware's boot menu shows for `GB-ESP`, boot it, then set it as the default (`crossystem
+   dev_default_boot=altfw` from ChromeOS's shell; see docs/RESTORE-CHROMEOS.md); (e) check that ChromeOS still starts.
+   The wipe-everything entry stays in the menu for a clean start.
 2. Suspend / lid close. Mode available: `s2idle` (and `shallow`); the image blocks sleep on purpose. Test with the boot menu's
    "Suspend test" entry; read the logs over adb after resume.
 3. Maintenance system + update flow (see "Update system").

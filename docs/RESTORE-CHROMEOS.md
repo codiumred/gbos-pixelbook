@@ -1,7 +1,6 @@
 # Going back to ChromeOS
 
-Written for the person who installed Googlebook OS and later wants the laptop back as a Chromebook (2026-11-26; the
-dual-boot section describes a design that is not built yet).
+Written for the person who installed Googlebook OS and later wants the laptop back as a Chromebook (2026-11-26).
 
 ## The reliable way: a ChromeOS recovery USB stick
 This always works, whatever state the disk is in, and it is the one thing to prepare **before** installing anything:
@@ -27,9 +26,28 @@ The firmware's developer screen starts the default choice after its timeout. In 
 `crossystem dev_default_boot`. This stores a setting in the firmware's non-volatile memory, not on the disk, so it survives an
 install. (Value names differ between firmware generations; the first form is the current one.)
 
-## If ChromeOS was kept next to Googlebook OS (dual boot, not built yet)
-The design (docs/ROADMAP.md): ChromeOS stays in its own partitions, its data partition (STATE) is made smaller and
-reformatted (ChromeOS creates a fresh one at its next start), and Googlebook OS is installed in the freed space. Then the
-developer screen can start either one, and ChromeOS stays a one-key fallback for a non-technical user. To remove Googlebook OS
-later: delete its partitions (numbers 13 and up) and let ChromeOS grow STATE again with a powerwash, or simply use the
-recovery stick above, which is always enough.
+## If ChromeOS was kept next to Googlebook OS (the "keeping ChromeOS" install, the default for the Omnigul)
+What the install did (`install/install_to_disk.sh --beside-chromeos`, tested on a stand-in disk with the Acer's real partition
+table, not yet on the laptop): ChromeOS's data partition (STATE, partition 1) was checked and shrunk to 32 GiB, **its files
+kept**; Googlebook OS's partitions were appended after it, numbered 13 and up, in the space that freed up. ChromeOS's other
+partitions were not touched. Our EFI partition is named `GB-ESP` (ChromeOS's own `EFI-SYSTEM` stays), and none of our
+partitions reuse a ChromeOS name or type. The firmware's boot menu offers both systems; ChromeOS remains a one-key fallback.
+
+**The old partition table is saved** as `chromeos-table.sfdisk`, on the USB stick used for the install and on the new EFI
+partition (`/EFI/GBRUNCH/chromeos-table.sfdisk`). Copy it somewhere safe.
+
+To remove Googlebook OS and keep ChromeOS, any Linux with `sfdisk`, `e2fsck` and `resize2fs` will do (tested in
+`install/test_layout.sh`, test 6b, on a stand-in disk). **Before** anything else copy `chromeos-table.sfdisk` off the disk, because
+step 1 deletes the partition it is on:
+
+    sudo sfdisk /dev/nvme0n1 < chromeos-table.sfdisk     # 1. puts ChromeOS's original table back; our partitions are gone
+    sudo e2fsck -f /dev/nvme0n1p1                        # 2. STATE is still the 32 GiB file system it was shrunk to
+    sudo resize2fs /dev/nvme0n1p1                        # 3. grow it back to fill the partition
+
+The ChromeOS recovery USB stick (above) does all of this in one go and is the answer if anything about it looks odd; it also
+erases ChromeOS's data, which the steps above do not.
+
+Things that are **not** yet verified on the real laptop (check them with the owner at the first install): that the firmware's
+boot menu lists the Googlebook EFI partition next to ChromeOS and can be told to start it by default; that ChromeOS starts
+normally after its data partition was shrunk (the file system check passes in tests; ChromeOS's own boot scripts are the
+unknown); and the time the shrink takes on a real, full 230 GB file system.

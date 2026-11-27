@@ -173,6 +173,19 @@ tab "$CHR" | cmp -s - "$T/t5" || fail "the update changed the partition table"
 state_ok $((3*1024*1024*1024)) || fail "STATE damaged by the update"
 echo "   ok"
 
+echo "== 6b. going back: the saved table restores ChromeOS's layout and STATE grows back to fill it"
+cp --sparse=always "$CHR" "$T/restore.raw"
+mcopy -i "$T/restore.raw@@$(( $(pr GB-ESP "$T/t5" | awk '{print $1}') * 512 ))" ::/EFI/GBRUNCH/chromeos-table.sfdisk "$T/restore.sfdisk"
+sfdisk -q "$T/restore.raw" < "$T/restore.sfdisk" > /dev/null 2>&1 || fail "sfdisk could not restore the saved table"
+[ "$(sfdisk -d "$T/restore.raw" | norm)" = "$(norm < "$T/c0.dump")" ] || fail "the restored table is not ChromeOS's original"
+l="$(losetup -f --show -o $STATE_OFF --sizelimit $STATE_BYTES "$T/restore.raw")"
+e2fsck -fn "$l" > /dev/null 2>&1 || { losetup -d "$l"; fail "STATE does not check clean after restoring the table"; }
+resize2fs "$l" > /dev/null 2>&1 || { losetup -d "$l"; fail "STATE did not grow back"; }
+e2fsck -fn "$l" > /dev/null 2>&1 || { losetup -d "$l"; fail "STATE does not check clean after growing"; }
+mount -o ro "$l" "$T/m"; r=0; (cd "$T/m" && sha256sum -c --quiet "$T/state.sha") || r=1; umount "$T/m"; losetup -d "$l"; rm -f "$T/restore.raw"
+[ $r = 0 ] || fail "STATE's files differ after going back"
+echo "   ok: original table back, STATE 4 GiB again, files intact"
+
 echo "== 7. refusals write nothing"
 make_chromeos
 before="$(sfdisk -d "$CHR")"

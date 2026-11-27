@@ -68,16 +68,22 @@ fi
 # gb_install=beside: install next to ChromeOS, shrinking its data partition to gb_state_gib GiB; nothing: erase the disk.
 MODE=""; grep -q "gb_install=update" /proc/cmdline && MODE=--update
 grep -q "gb_install=beside" /proc/cmdline && MODE=--beside-chromeos
+# gb_install=plan: the same checks as beside, then stop. Writes nothing to the internal disk; the result is shown by the stick's menu.
+PLAN=""; grep -q "gb_install=plan" /proc/cmdline && { PLAN=1; MODE="--beside-chromeos --plan"; }
 log "mode: ${MODE:-fresh install, everything erased}"
 MAINT_GIB="$(sed -n 's/.*gb_maint_gib=\([0-9]*\).*/\1/p' /proc/cmdline)"
 STATE_GIB="$(sed -n 's/.*gb_state_gib=\([0-9]*\).*/\1/p' /proc/cmdline)"
 if MAINT_GIB="${MAINT_GIB:-0}" STATE_GIB="${STATE_GIB:-32}" INSTALL_LOG=/tmp/install-steps.log bash /installer/install_to_disk.sh --yes $MODE "$SRC" "$TGT" >> "$LOG" 2>&1; then
 	cat /tmp/install-steps.log >> "$LOG" 2>/dev/null
+	if [ -n "$PLAN" ]; then
+		result "CHECK PASSED $(date -u '+%F %T UTC'): nothing was written to the internal disk. The installation would do this:"
+		sync; sleep 2; reboot -f
+	fi
 	if [ -n "$MODE" ]; then what="UPDATE SUCCEEDED"; else what="INSTALL SUCCEEDED"; fi
 	result "$what $(date -u '+%F %T UTC'): Googlebook OS is on the internal disk. Remove the USB stick and turn the computer on."
 	sync; sleep 2; poweroff -f
 else
 	cat /tmp/install-steps.log >> "$LOG" 2>/dev/null
-	result "INSTALL FAILED $(date -u '+%F %T UTC'): see the lines below and /EFI/GBRUNCH/install-log.txt on this USB stick."
+	result "INSTALL FAILED $(date -u '+%F %T UTC')${PLAN:+ (it was only a check, nothing was written)}: see the lines below and /EFI/GBRUNCH/install-log.txt on this USB stick."
 	sleep 3; reboot -f
 fi

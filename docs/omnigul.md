@@ -147,4 +147,26 @@ The VM has the `amd64` architecture added to apt (needed for the GRUB modules an
 `qemu/qemu_installer_test.sh` (with `TARGET=nvme MAINT_GIB=8 SECS=9000`) installs the image onto an emulated 64 GB NVMe disk in
 about 21 minutes under TCG; `qemu/qemu_internal_boot.sh <disk>` then boots that disk with no stick: UEFI, GRUB from the disk's
 own EFI partition, `gbdata=disk` from `install.cfg`, Android init through zygote and surfaceflinger, `/data` mounted from the
-disk, no panics. Not yet run on the Acer; see docs/ROADMAP.md for the open decision about ChromeOS.
+disk, no panics. Not yet run on the Acer.
+
+## Internal install beside ChromeOS (decided 2026-11-26, built and tested in QEMU, not yet run on the Acer)
+
+The owner chose to keep ChromeOS as a one-key fallback for his father instead of wiping it. Design and checks:
+- **Disk (read over adb from the Acer):** STATE (partition 1, 230 GiB) lies between ChromeOS's small partitions and `MINIOS-B`,
+  which is the last partition. The installer shrinks STATE's ext4 with `resize2fs` (after `e2fsck`, refusing unless the file
+  system is clean and its files fit into `STATE_GIB` with 2 GiB to spare), then `sfdisk -N 1` shrinks the partition and
+  `sfdisk --append` adds ours. Afterwards it checks that every other ChromeOS entry is unchanged and that STATE still checks
+  clean. System partitions take about 13.7 GiB, userdata about 176 GiB, `GBMAINT` 8 GiB.
+- **Name and type clashes:** the image's gbrunch layout reuses ChromeOS partition names (`KERN-A`, `KERN-B`, `ROOT-B`, `KERN-C`,
+  `ROOT-C`, `OEM`, `EFI-SYSTEM`) and two ChromeOS partition types (kernel, firmware). ChromeOS's scripts search partitions by
+  label and the firmware by type, so the beside install leaves those out (Android's fstab only uses `GBVENDOR`, `GBRUNCH`, `boot`,
+  `init_boot`, `vendor_boot`, `vbmeta`, `metadata`, `misc`, `userdata` and `super`, none of them clash) and renames our EFI partition `GB-ESP`.
+- **Boot:** GRUB reads `/EFI/GBRUNCH/install.cfg` first; it sets `gb_data=disk` and `gb_bootpart=gpt<n>` (boot_a's number), and only
+  then probes boot_a's UUID. A classic install writes no `gb_bootpart`, the default stays `gpt13`.
+- **Unverified on the laptop:** which entry the firmware's boot menu shows for our EFI partition; ChromeOS's own boot after its
+  STATE was shrunk; shrinking time on a full 230 GB file system. `--plan` (boot menu: "Check the internal disk first") is the first
+  thing to run on the real disk: it only reads (`e2fsck -fn`, `resize2fs -P`) and shows the table it would write.
+- **Tests:** `install/test_layout.sh` tests 5 to 8 (plan changes nothing; ChromeOS's entries, partition contents and STATE's files
+  unchanged; an update keeps the saved table; the saved table restores the original layout; five refusals write nothing) and
+  `CHROMEOS=1 STATE_GIB=32 MAINT_GIB=8 SECS=9000 qemu/qemu_installer_test.sh <image> <work dir>` on a sparse 238 GiB stand-in disk
+  with the Acer's real partition table (`qemu/chromeos_disk.sh`).

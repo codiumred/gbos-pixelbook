@@ -168,6 +168,13 @@ menuentry 'Googlebook OS, safe mode: internal audio off' {
  initrd /EFI/GBRUNCH/initrd.gz
 }
 if [ "\$gb_data" = ram ]; then
+menuentry 'Check the internal disk first (changes nothing; shows what the install would do)' {
+ echo 'This only reads the internal disk: it checks ChromeOS'"'"'s data partition and shows the plan.'
+ echo 'The result appears here the next time this menu starts (about a minute).'
+ linux /EFI/GBRUNCH/kernel rdinit=/init androidboot.boot_part_uuid=\$gb_boot_uuid gb_install=plan gb_state_gib=$GB_STATE_GIB gb_maint_gib=$GB_MAINT_GIB loglevel=3
+ initrd /EFI/GBRUNCH/installer.gz
+ boot
+}
 menuentry 'Install to the internal disk, keeping ChromeOS (recommended)' {
  echo 'This installs Googlebook OS on the internal NVMe disk next to ChromeOS. ChromeOS stays and'
  echo 'keeps working: its data partition is made smaller (its files are kept, up to $GB_STATE_GIB GB),'

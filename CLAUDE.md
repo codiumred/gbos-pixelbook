@@ -29,11 +29,22 @@ git-ignored on purpose.
 - QEMU can test installers and boot paths (`qemu/`), but it has no GPU and no KVM on the arm VM: it never reaches
   `sys.boot_completed`. A real boot has the last word.
 
-## The disk layout, and the `GBMAINT` partition
-An internal install (`install/install_to_disk.sh`) copies the stick's partition table. `MAINT_GIB` (the Omnigul builder passes
-8) makes the **last** n GiB an unused partition named `GBMAINT`, reserved for the future maintenance/update system; userdata
-ends before it and `--update` ignores it. **Going back to ChromeOS needs nothing removed**: a ChromeOS recovery USB rewrites the
-whole disk and the partition disappears with everything else. See `docs/RESTORE-CHROMEOS.md` before suggesting anything else.
+## The disk layout: two install kinds, and the `GBMAINT` partition
+`install/install_to_disk.sh` has two ways to put the system on an internal disk (the owner chose the second for his father's Acer,
+2026-11-26: "keep ChromeOS, easy switch back"):
+- **classic** (the boot menu's "erases ChromeOS" entry): the stick's partition table is copied, everything on the disk is erased.
+  `MAINT_GIB` (the Omnigul builder passes 8) makes the **last** n GiB an unused partition named `GBMAINT`, reserved for the future
+  maintenance/update system; userdata ends before it and `--update` ignores it.
+- **`--beside-chromeos`** (the boot menu's "keeping ChromeOS" entry, `gb_install=beside`): ChromeOS's STATE is checked
+  and shrunk (default 32 GiB, files kept, refused when they do not fit with 2 GiB to spare), and our partitions are appended at
+  numbers 13+. The boot menu then finds `boot_a` through `gb_bootpart=gptN` in `install.cfg`, our EFI partition is `GB-ESP`, and
+  our partitions that clash with ChromeOS's names or types (KERN-A, KERN-B/C, ROOT-B/C, OEM, RWFW-A/B) are left out. The old table
+  is saved as `chromeos-table.sfdisk` on the stick and on `GB-ESP`. `--plan` checks everything and writes nothing (boot menu:
+  "Check the internal disk first"). Tests: `install/test_layout.sh` (fast, as root, includes going back) and
+  `CHROMEOS=1 qemu/qemu_installer_test.sh` (stand-in disk with the Acer's real table: `qemu/chromeos_disk.sh`).
+**Going back to ChromeOS:** a ChromeOS recovery USB always works (it rewrites the whole disk); with the beside install the saved
+table also restores ChromeOS without erasing its data. See `docs/RESTORE-CHROMEOS.md` before suggesting anything else, and make
+sure a recovery stick exists before the first real install.
 
 ## Verified vs. not
 `docs/STATUS.md` and `docs/omnigul.md` tag claims VERIFIED (seen on the device or in its logs) or INFERRED. Keep doing that, and
