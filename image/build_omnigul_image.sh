@@ -117,6 +117,9 @@ CRASH="panic=10 panic_on_oops=1 softlockup_panic=1 hardlockup_panic=1 nmi_watchd
 #     built into the kernel, so no modules are added. GB_MAINT_GIB (default 8) is the space reserved at the end of the
 #     disk for the maintenance/update system; 0 reserves nothing.
 GB_MAINT_GIB="${GB_MAINT_GIB:-8}"
+# GB_STATE_GIB: with the "beside ChromeOS" install, the size ChromeOS's own data partition is shrunk to (its files are kept
+#     if they fit with 2 GiB to spare; the installer refuses otherwise).
+GB_STATE_GIB="${GB_STATE_GIB:-32}"
 if [ "$(uname -m)" = x86_64 ] && [ -z "${X86_SYSROOT:-}" ]; then
 	bash "$HERE/install/build_installer_initramfs.sh" "$B/installer.gz"
 else
@@ -134,8 +137,7 @@ insmod smbios
 # The disk this menu was loaded from (see build_eve_image.sh): Android's first stage uses the disk whose boot_a
 # partition (GPT entry 13) has the UUID passed as androidboot.boot_part_uuid.
 regexp --set=1:gb_disk '^[(]?([^,()]+),' "\$root"
-probe --set=gb_boot_uuid --part-uuid "(\$gb_disk,gpt13)"
-if [ -z "\$gb_boot_uuid" ]; then set gb_boot_uuid=$UUID0; fi
+set gb_bootpart=gpt13
 set gb_data=ram
 # result of the last run of the internal installer started from this USB stick
 if [ -f /EFI/GBRUNCH/install-result.txt ]; then
@@ -144,7 +146,10 @@ if [ -f /EFI/GBRUNCH/install-result.txt ]; then
  echo 'The menu follows in 15 seconds (any key: now).'
  sleep --interruptible 15
 fi
+# an install on the internal disk writes install.cfg: gb_data=disk, and gb_bootpart when boot_a is not partition 13 (next to ChromeOS)
 if [ -f /EFI/GBRUNCH/install.cfg ]; then source /EFI/GBRUNCH/install.cfg; fi
+probe --set=gb_boot_uuid --part-uuid "(\$gb_disk,\$gb_bootpart)"
+if [ -z "\$gb_boot_uuid" ]; then set gb_boot_uuid=$UUID0; fi
 export gb_boot_uuid
 export gb_data
 smbios --type=1 --get-string=4 --set=system_vendor
@@ -163,6 +168,27 @@ menuentry 'Googlebook OS, safe mode: internal audio off' {
  initrd /EFI/GBRUNCH/initrd.gz
 }
 if [ "\$gb_data" = ram ]; then
+menuentry 'Install to the internal disk, keeping ChromeOS (recommended)' {
+ echo 'This installs Googlebook OS on the internal NVMe disk next to ChromeOS. ChromeOS stays and'
+ echo 'keeps working: its data partition is made smaller (its files are kept, up to $GB_STATE_GIB GB),'
+ echo 'and Googlebook OS gets the space that frees up. The old partition table is saved on this USB stick.'
+ echo 'You need a ChromeOS recovery USB stick only if something goes wrong. Shut ChromeOS down normally first.'
+ echo
+ echo 'The install takes about 10 to 25 minutes and the screen does not change while it runs.'
+ echo 'Keep the charger connected. When it is done the laptop turns itself off:'
+ echo 'then remove the USB stick and turn it on; the boot menu offers both systems.'
+ echo 'If it restarts instead, the next start of this USB stick shows what went wrong.'
+ echo
+ echo -n 'Type INSTALL and press Enter to start, or press Enter to go back: '
+ read gb_answer
+ if [ "\$gb_answer" = INSTALL ]; then
+  echo
+  echo 'Installing. Do not turn the laptop off.'
+  linux /EFI/GBRUNCH/kernel rdinit=/init androidboot.boot_part_uuid=\$gb_boot_uuid gb_install=beside gb_state_gib=$GB_STATE_GIB gb_maint_gib=$GB_MAINT_GIB loglevel=3
+  initrd /EFI/GBRUNCH/installer.gz
+  boot
+ fi
+}
 menuentry 'Install to the internal disk (erases ChromeOS and everything on it)' {
  echo 'This copies Googlebook OS from this USB stick to the internal NVMe disk.'
  echo 'EVERYTHING on the internal disk is erased, including ChromeOS and its data.'
@@ -171,7 +197,7 @@ menuentry 'Install to the internal disk (erases ChromeOS and everything on it)' 
  echo
  echo 'The install takes about 10 to 25 minutes and the screen does not change while it runs.'
  echo 'Keep the charger connected. When it is done the laptop turns itself off:'
- echo 'then remove the USB stick and turn it on (CTRL+L at the developer screen).'
+ echo 'then remove the USB stick and turn it on; Googlebook OS is on the boot menu (the alternate bootloader).'
  echo 'If it restarts instead, the next start of this USB stick shows what went wrong.'
  echo
  echo -n 'Type ERASE and press Enter to start, or press Enter to go back: '
@@ -187,7 +213,7 @@ menuentry 'Install to the internal disk (erases ChromeOS and everything on it)' 
 menuentry 'Update the internal disk from this USB stick (keeps apps and data)' {
  echo 'This replaces the system on the internal disk with the one on this USB stick.'
  echo 'Apps, accounts, settings and files on the internal disk are kept.'
- echo 'It only works on an internal install made by this installer (same partition layout).'
+ echo 'It only works on an internal install made by this installer (same system partitions).'
  echo
  echo 'It takes about 10 minutes and the screen does not change while it runs.'
  echo 'Keep the charger connected. When it is done the laptop turns itself off.'

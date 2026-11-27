@@ -64,10 +64,14 @@ if [ "$SRC" = "$TGT" ]; then
 	sleep 3; reboot -f
 fi
 
+# gb_install=update: replace the system on the internal disk (the installer sees by itself whether ChromeOS is beside it);
+# gb_install=beside: install next to ChromeOS, shrinking its data partition to gb_state_gib GiB; nothing: erase the disk.
 MODE=""; grep -q "gb_install=update" /proc/cmdline && MODE=--update
-log "mode: ${MODE:-fresh install}"
+grep -q "gb_install=beside" /proc/cmdline && MODE=--beside-chromeos
+log "mode: ${MODE:-fresh install, everything erased}"
 MAINT_GIB="$(sed -n 's/.*gb_maint_gib=\([0-9]*\).*/\1/p' /proc/cmdline)"
-if MAINT_GIB="${MAINT_GIB:-0}" INSTALL_LOG=/tmp/install-steps.log bash /installer/install_to_disk.sh --yes $MODE "$SRC" "$TGT" >> "$LOG" 2>&1; then
+STATE_GIB="$(sed -n 's/.*gb_state_gib=\([0-9]*\).*/\1/p' /proc/cmdline)"
+if MAINT_GIB="${MAINT_GIB:-0}" STATE_GIB="${STATE_GIB:-32}" INSTALL_LOG=/tmp/install-steps.log bash /installer/install_to_disk.sh --yes $MODE "$SRC" "$TGT" >> "$LOG" 2>&1; then
 	cat /tmp/install-steps.log >> "$LOG" 2>/dev/null
 	if [ -n "$MODE" ]; then what="UPDATE SUCCEEDED"; else what="INSTALL SUCCEEDED"; fi
 	result "$what $(date -u '+%F %T UTC'): Googlebook OS is on the internal disk. Remove the USB stick and turn the computer on."

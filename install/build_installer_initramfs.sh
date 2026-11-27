@@ -66,8 +66,8 @@ if [ -n "$SYSROOT" ]; then
 	BB="$(find_tool busybox-static || find_tool busybox)" || { echo "no busybox in $SYSROOT"; exit 1; }
 	cp -L "$(resolve "$BB")" "$R/bin/busybox"
 	file -L "$R/bin/busybox" | grep -q "statically linked" || { echo "the sysroot's busybox is not static"; exit 1; }
-	for a in sh mount umount mdev insmod poweroff reboot sleep mkdir ls; do ln -s busybox "$R/bin/$a"; done
-	for t in bash sfdisk wipefs lsblk blkid mke2fs tune2fs mcopy mmd blockdev; do copy_tool "$t" "$t"; done
+	for a in sh mount umount mdev insmod poweroff reboot sleep mkdir ls mknod; do ln -s busybox "$R/bin/$a"; done
+	for t in bash sfdisk wipefs lsblk blkid mke2fs tune2fs e2fsck resize2fs mcopy mmd blockdev; do copy_tool "$t" "$t"; done
 	for t in dd sha256sum gzip readlink stat sort seq tr id date cmp cut sync awk sed grep rm cat wc head tail tee; do
 		if find_tool "gnu$t" >/dev/null 2>&1; then copy_tool "gnu$t" "$t"
 		elif [ "$t" = awk ] && find_tool gawk >/dev/null 2>&1; then copy_tool gawk awk
@@ -91,7 +91,7 @@ else
 	command -v busybox >/dev/null && file -L "$(command -v busybox)" | grep -q "statically linked" \
 		|| { echo "needs a static busybox (apt install busybox-static)"; exit 1; }
 	cp "$(command -v busybox)" "$R/bin/busybox"
-	for a in sh mount umount mdev insmod poweroff reboot sleep mkdir ls; do ln -s busybox "$R/bin/$a"; done
+	for a in sh mount umount mdev insmod poweroff reboot sleep mkdir ls mknod; do ln -s busybox "$R/bin/$a"; done
 	copy_with_libs() {	# <binary path> <name in /bin>
 		local real
 		real="$(readlink -f "$1")"
@@ -100,7 +100,7 @@ else
 			[ -e "$R$lib" ] || { mkdir -p "$R$(dirname "$lib")"; cp -L "$lib" "$R$lib"; }
 		done
 	}
-	for t in bash sfdisk wipefs lsblk blkid mke2fs tune2fs mcopy mmd dd sha256sum gzip readlink stat sort seq tr id date \
+	for t in bash sfdisk wipefs lsblk blkid mke2fs tune2fs e2fsck resize2fs mcopy mmd dd sha256sum gzip readlink stat sort seq tr id date \
 		cmp cut sync awk sed grep blockdev rm cat wc head tail tee; do
 		# Ubuntu 25.10+ ships the Rust coreutils, whose every tool is a copy of one 11 MB binary; prefer the GNU
 		# versions (installed as gnu<name>) when present, they are about 100 KB each.
