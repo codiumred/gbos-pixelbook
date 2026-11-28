@@ -153,6 +153,10 @@ if [ -z "\$gb_boot_uuid" ]; then set gb_boot_uuid=$UUID0; fi
 export gb_boot_uuid
 export gb_data
 smbios --type=1 --get-string=4 --set=system_vendor
+# The menu of an internal install (gb_data=disk) is for the person using the laptop: just Googlebook OS. Safe mode, the debug
+# and test options and the firmware settings are shown on the USB stick's menu (and in QEMU, whose boot test needs the debug entry).
+set gb_show_dev=0
+if [ "\$gb_data" = ram -o "\$system_vendor" = QEMU ]; then set gb_show_dev=1; fi
 if [ "\$system_vendor" = "QEMU" ]; then
  serial --unit=0 --speed=115200
  terminal_output console serial
@@ -160,9 +164,10 @@ if [ "\$system_vendor" = "QEMU" ]; then
 fi
 menuentry 'Googlebook OS' {
  echo 'Starting. The screen stays black until Android draws (about a minute).'
- linux /EFI/GBRUNCH/kernel $DEV androidboot.boot_part_uuid=\$gb_boot_uuid androidboot.gbdata=\$gb_data
+ linux /EFI/GBRUNCH/kernel $DEV androidboot.boot_part_uuid=\$gb_boot_uuid androidboot.gbdata=\$gb_data androidboot.gbsuspend=1 mem_sleep_default=s2idle
  initrd /EFI/GBRUNCH/initrd.gz
 }
+if [ "\$gb_show_dev" = 1 ]; then
 menuentry 'Googlebook OS, safe mode: internal audio off' {
  linux /EFI/GBRUNCH/kernel $SAFE androidboot.boot_part_uuid=\$gb_boot_uuid androidboot.gbdata=\$gb_data androidboot.gbaudio=0
  initrd /EFI/GBRUNCH/initrd.gz
@@ -236,6 +241,8 @@ menuentry 'Update the internal disk from this USB stick (keeps apps and data)' {
  fi
 }
 fi
+fi
+if [ "\$gb_show_dev" = 1 ]; then
 submenu 'Debug and test options' --id debug {
  menuentry 'Crash capture (reboots itself after a freeze and keeps the kernel log)' {
   echo 'If it freezes it should reboot within a minute. If not, press Refresh+Power (not a long power press).'
@@ -258,6 +265,7 @@ submenu 'Debug and test options' --id debug {
  }
 }
 menuentry 'UEFI firmware settings' { fwsetup }
+fi
 EOF
 grub-script-check "$B/grub.cfg" || { echo "grub.cfg has a syntax error"; exit 1; }
 GRUB_MODS="part_gpt part_msdos fat normal configfile echo test regexp probe smbios search search_fs_uuid search_fs_file
