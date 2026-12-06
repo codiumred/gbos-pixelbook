@@ -185,6 +185,25 @@ on property:init.svc.vendor.camera-provider-2-7-legacy-wrapper=restarting
     stop vendor.camera-provider-2-7-legacy-wrapper
 """
 
+DEFERRED = """
+# --- gbos: finish setup later (on by default; GB_SETUP_DEFERRED=0 at build time turns it off). Google's first-run wizard asks Google whether a newer
+# system image exists and shows a required "Update device" page when one does. This image has no update_engine (Play services
+# crashes with "Failed to find update_engine"), so that update can never be applied and the page is a dead end. The wizard's
+# own "finish setup later" flow has no such step (the script marks it ifLifecycle=default) and carries on with quick-start,
+# Google sign-in and the rest. So: mark the first-run wizard done, stop it, and open the deferred flow. Only when setup is not
+# complete, so an installed system with persistent /data is left alone. Nothing is sent to or blocked from Google. No shell
+# variable syntax in this line: init expands $name itself, and $$ is its escape for a literal $. ---
+service gb_setup_deferred /system/bin/sh -c "if [ '$$(settings --user 10 get secure user_setup_complete)' != 1 ]; then settings put global device_provisioned 1; settings put --user 0 secure user_setup_complete 1; settings put --user 10 secure user_setup_complete 1; am force-stop --user all com.google.android.setupwizard; am force-stop --user all com.google.android.desktop.setupwizard; sleep 5; am start --user 10 -n com.google.android.setupwizard/.deferred.DeferredTrampolineActivity; fi"
+    user shell
+    group shell
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    start gb_setup_deferred
+"""
+
 def rc(text):
     lines = [l for l in text.split("\n") if l.strip() != "import /system/etc/init/cppreopts.rc"]
     text = "\n".join(lines)
@@ -211,6 +230,8 @@ def rc(text):
         text = text.rstrip("\n") + "\n" + AVSMOD
     if ovl and os.path.isfile(os.path.join(ovl, "vendor/etc/audio_config.xml")) and "pixelbook: audio safe mode" not in text:
         text = text.rstrip("\n") + "\n" + AUDIO
+    if os.environ.get("GB_SETUP_DEFERRED", "1") == "1" and "gbos: finish setup later" not in text:
+        text = text.rstrip("\n") + "\n" + DEFERRED
     if "pixelbook: where /data lives" not in text:
         first = text.index("\non early-init\n") + 1     # gbrunch's own early-init action
         text = text[:first] + DATAMODE + text[first:]
