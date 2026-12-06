@@ -59,6 +59,15 @@ There are no over-the-air updates. To update, build a new image and use **Update
 **The screen stays black after I pick Googlebook OS.**
 Wait about 2 minutes. The first start is slow, and the screen stays black until Android draws.
 
+**First-run setup is stuck on "Update device" / "Your system is up to date" and I cannot continue.**
+After Wi-Fi, Google's setup asks Google whether a newer system image exists and makes the update a required step. This image has
+no `update_engine`, so an update can never be applied and that page is a dead end. Builds made from this repository from now on
+open the wizard's own "finish setup later" flow at first boot instead, which has no update step and goes on to Google sign-in
+(`GB_SETUP_DEFERRED`, on by default; `GB_SETUP_DEFERRED=0` at build time turns it off; nothing is sent to or blocked from Google).
+It was first seen working on another laptop (the Acer Chromebook Plus 515); **it has not yet been confirmed on a Pixelbook**, so
+please report what you see. An image built before this change still has the dead end. With adb over Wireless debugging you can
+start the flow by hand: `adb shell am start --user 10 -n com.google.android.setupwizard/.deferred.DeferredTrampolineActivity`.
+
 **The installer restarts the Pixelbook instead of turning it off.**
 The install failed. Start the USB stick again. The menu shows the reason. The full log is in `/EFI/GBRUNCH/install-log.txt`
 on the stick.
