@@ -94,5 +94,5 @@ echo
 echo "Not done automatically from here on purpose: getting this onto a device is a deliberate step, not a push."
 echo "For a USB-stick setup, from the Mac that holds the stick:"
 echo "  python3 scripts/update_usb_macos.py --disk /dev/diskN --image $OUT --base <previous staged .raw> --write"
-echo "There is no internal-install update path for $BOARD yet (see docs/omnigul-summary.md, section 9) --"
+echo "There is no internal-install update path for $BOARD yet (see docs/ROADMAP.md, "Update system") --"
 echo "that needs the internal installer finished first."

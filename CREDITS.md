@@ -4,7 +4,9 @@ This project stands on the work of others. Thank you.
 
 - **[gbrunch](https://github.com/danbyumagic/gbrunch)** (MIT) by danbyumagic: the base this builds on. Its image
   assembler, compatibility partition, derived vendor partition, software KeyMint/Gatekeeper integration, persistent
-  logger and SELinux policy tool are fetched at a pinned commit and used unchanged.
+  logger and SELinux policy tool are fetched at a pinned commit and used unchanged. The three files this build uses are
+  also kept in `third_party/gbrunch/` (with gbrunch's `LICENSE`) so the build does not depend on its repository staying
+  available.
 - **[gbos-x86-port](https://github.com/fukayatti/gbos-x86-port)** (GPL-2.0) by fukayatti: showed that Googlebook OS
   can run on CPUs without the newer instructions by emulating them in the kernel, and the method for rebuilding
   Google's kernel with matching symbol versions (stable gendwarfksyms). This project's emulator is a separate

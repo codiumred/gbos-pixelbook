@@ -3,33 +3,29 @@
 Kept so nothing the owner asked for gets lost between sessions. Last updated 2026-11-26 (late). "Owner" = the person whose laptops
 these are; items marked **DECIDE** need an answer before work starts.
 
-## Done and verified on hardware (the Acer, USB stick)
-Boots to the desktop; sound, touchpad, top-row keys work (owner, 2026-11-26); Wi-Fi 5 GHz and Bluetooth connect; first-boot
-"finish setup later" flow skips the dead-end update page (`GB_SETUP_DEFERRED`, default on); adb over Wireless debugging.
+## Done and verified on hardware (the Acer, owner's reports)
+- From a USB stick (2026-11-26): boots to the desktop; sound, touchpad, top-row keys, Wi-Fi 5 GHz and Bluetooth work; the
+  "finish setup later" flow skips the dead-end update page (`GB_SETUP_DEFERRED`, default on); adb over Wireless debugging.
+- Internal install, classic (erases ChromeOS), then boot from the internal disk with no stick (2026-11-27 and after). The boot
+  menu of an internal install shows only "Googlebook OS" (safe mode, debug options and firmware settings stay on the stick's menu).
+- Lid close sleeps (`s2idle`, set in the normal boot entry) and a screen-lock PIN locks on wake (without a PIN nothing locks, as
+  expected for Android).
+- Firmware: `crossystem dev_default_boot=altfw` makes the firmware's own menu offer the alternate bootloader first; edk2, then
+  GRUB. (ChromeOS's "internal disk" entry cannot boot once ChromeOS is gone.)
 
-## Done in QEMU only (needs a real run)
-- Internal install to an emulated NVMe disk (`qemu/qemu_installer_test.sh`, 21 min): partitions copied and checksummed,
-  userdata formatted, 8 GiB `GBMAINT` reserved at the end.
-- Boot of that installed disk with no stick (`qemu/qemu_internal_boot.sh`): UEFI -> GRUB from the disk's own ESP -> Android
-  init, apexd, keystore2, zygote, surfaceflinger started, `/data` mounted from the disk, no panics.
+## Tried and dropped
+- **Install beside ChromeOS** (shrink STATE, append our partitions): built and tested in QEMU, but the Acer's STATE is an LVM2
+  member (newer ChromeOS), not ext4, so `resize2fs` cannot shrink it; the installer refuses with that reason. Kept in the code
+  and docs (`docs/omnigul.md`) for a ChromeOS whose STATE is ext4. Going back to ChromeOS is the recovery USB stick.
 
 ## Next, in order
-1. **SUPERSEDED 2026-11-27: the beside install does not work on the Acer, so ChromeOS is erased (classic install, recovery USB made).**
-   VERIFIED on the Acer: "Check the internal disk first" reported `/dev/nvme0n1p1 contains a LVM2_member file system`: newer ChromeOS
-   keeps its data in LVM inside STATE, which `resize2fs` cannot shrink (our QEMU stand-in wrongly used plain ext4). The installer now
-   refuses with that reason. Shrinking LVM (encrypted thin volumes) was judged too risky. Text below is the old plan, kept for ext4 ChromeOS.
-   Earlier text: **Decided 2026-11-26: install beside ChromeOS** (the owner wants a one-key way back for his father). Built: STATE is checked
-   and shrunk (default 32 GiB, files kept), our partitions are appended at 13+, names and types that clash with ChromeOS's are
-   left out, GRUB finds boot_a through `gb_bootpart` in `install.cfg`, the old table is saved (stick and `GB-ESP`), `--plan`
-   writes nothing. Tested on a stand-in disk with the Acer's real table (`install/test_layout.sh`, `CHROMEOS=1
-   qemu/qemu_installer_test.sh`). **Still to do on the laptop, in this order:** (a) the owner makes a ChromeOS recovery USB
-   stick; (b) shut ChromeOS down normally, boot the stick, run "Check the internal disk first" and read the plan; (c) run the
-   install; (d) see which entry the firmware's boot menu shows for `GB-ESP`, boot it, then set it as the default (`crossystem
-   dev_default_boot=altfw` from ChromeOS's shell; see docs/RESTORE-CHROMEOS.md); (e) check that ChromeOS still starts.
-   The wipe-everything entry stays in the menu for a clean start.
-2. Suspend / lid close. Mode available: `s2idle` (and `shallow`); the image blocks sleep on purpose. Test with the boot menu's
-   "Suspend test" entry; read the logs over adb after resume.
-3. Maintenance system + update flow (see "Update system").
+1. **Maintenance system and update flow** (see "Update system" below). Open question for the owner: the install reserves
+   8 GiB (`GBMAINT`), which cannot hold a second copy of the system (about 14 GiB) plus a maintenance Linux. Proposed: reserve
+   about 20 GiB, stage a verified copy of the new system there, and have the maintenance system copy it over the live
+   partitions (resumable after a power cut). The alternative is true A/B slots, which means renamed partitions. Decide before the
+   laptop for the owner's father is installed. The boot menu gets "Update Googlebook OS" only when this exists.
+2. **Android notifier APK** (see below). Do not forget.
+3. The image for the owner's father is built without `GB_DEV_ADB`.
 4. Repo reorganisation and porting (see below).
 
 ## Update system (all optional at install time, including the Android notifier app)
@@ -50,18 +46,16 @@ Design lessons are in `docs/updates.md`. Decided with the owner:
 - The weekly GitHub check (`.github/workflows/check-recovery.yml`) can publish the "this build fits" verdict as the feed.
 
 ## Repo reorganisation (owner asked not to forget)
-- **DECIDE: where the Omnigul work lives.** `origin` is `codiumred/gbos-pixelbook`, which is not the owner's fork. Options:
-  (a) fork it under the owner's account and merge the `omnigul` branch into the fork's `main` as a second board (`BOARD=eve`
-  and `BOARD=omnigul` share the build, installer and update system), then offer generally useful parts upstream as pull
-  requests; (b) keep a long-lived branch (simple, but every upstream change needs merging); (c) a separate repository for the
-  board with this one as a dependency (heavier). Recommendation: (a).
-- Rename the project neutrally (it is no longer Pixelbook-only) when it moves.
-- Consolidate documentation: `omnigul-summary.md` is a snapshot of the first weekend and duplicates `omnigul.md`; fold both
-  into one board page, keep `engineering-notes.md` as the log, make `BUILD.md`/`INSTALL.md` board-neutral, remove dead
-  instructions.
-- Port from `omnigul` to `main`: the deferred-setup flow (it applies to the Pixelbook too), `update_usb_macos.py`,
-  the vendored gbrunch files, `stage_update.sh`, the x86 sysroot installer build, the NVMe/`GBMAINT` installer changes.
-- Delete leftovers: unused scripts in `windows/`, `GBVENDOR_OLD`/`userdata_old` handling once nothing needs it.
+- `origin` is `codiumred/gbos-pixelbook`, the owner's own account. The `omnigul` work lives on its own branch there. **DECIDE** when
+  to merge it into `main` as a second board (`BOARD=eve` and `BOARD=omnigul` share the build, installer and update system): not
+  before the Pixelbook build has been retested with the shared changes (`patch_oem.sh`, the installer, GRUB).
+- Rename the project neutrally (it is no longer Pixelbook-only) when it merges.
+- Documentation: `omnigul-summary.md` was folded into `omnigul.md` (done); still to do: make `BUILD.md` and `INSTALL.md`
+  board-neutral and remove dead instructions; `engineering-notes.md` stays as the log.
+- Pixelbook, still unverified there: the deferred-setup flow (`patch_oem.sh` is shared, so the Pixelbook build includes it by
+  default, but it has only been run on the Acer), the 30-second boot menu (ported to `build_eve_image.sh`), the internal-install
+  menu trimming and sleep-in-the-normal-entry (Omnigul builder only so far).
+- Delete leftovers: `GBVENDOR_OLD`/`userdata_old` handling once nothing needs it.
 
 ## Not doing
 Cross Device Services workarounds; hiding the Phone Link button; faking build identity.
