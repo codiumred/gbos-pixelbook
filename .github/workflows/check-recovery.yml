@@ -10,7 +10,8 @@
 #
 # 2. gbrunch: did gbrunch's upstream change the kit or the assembler files this build depends on? The build uses a pinned
 #    gbrunch commit on purpose (it runs as root on your machine), so a change is not picked up by itself. This opens one issue
-#    per upstream commit, only when those files changed, so someone can read the change and move the pin.
+#    per upstream commit, only when those files changed, so someone can read the change and move the pin. The build itself no
+#    longer clones gbrunch live (see third_party/gbrunch/README.md); this job still does, purely to watch for upstream moving.
 name: Watch Google recovery builds and gbrunch
 
 on:

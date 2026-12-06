@@ -65,11 +65,8 @@ echo "raw image SHA-256: $RAW_SHA"
 
 say "check against what this repository builds"
 GB="$IN/gbrunch"
-if [ ! -d "$GB/.git" ]; then
-	git init -q "$GB"
-	git -C "$GB" fetch -q --depth 1 "$GBRUNCH_URL" "$GBRUNCH_COMMIT"
-	git -C "$GB" -c advice.detachedHead=false checkout -q FETCH_HEAD
-fi
+mkdir -p "$GB/dist"
+cp -p "$ROOT/third_party/gbrunch/dist/gbrunch-compatibility-assets-v7.tar.gz" "$GB/dist/"
 KIT_TGZ="$GB/dist/gbrunch-compatibility-assets-v7.tar.gz"
 [ "$(sha256sum < "$KIT_TGZ" | cut -d' ' -f1)" = "$GBRUNCH_KIT_SHA" ] || { echo "gbrunch kit does not match the pinned hash"; exit 1; }
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT

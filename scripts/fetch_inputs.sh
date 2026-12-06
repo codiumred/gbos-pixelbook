@@ -6,12 +6,14 @@
 #   scripts/fetch_inputs.sh [inputs dir]        (default: $INPUTS, else ~/googlebook-pixelbook/inputs)
 #
 # Result:
-#   <inputs>/gbrunch/                     gbrunch at a pinned commit (compatibility kit, assembler, policy tool)
+#   <inputs>/gbrunch/                     gbrunch's compatibility kit, assembler and policy tool, copied from the
+#                                         vendored files in third_party/gbrunch/ (see its README), not cloned live
 #   <inputs>/recovery/ruby-recovery.raw   Google's Lenovo "ruby" Googlebook recovery (the newest build, or RECOVERY_BUILD; 19 GB, sparse; a link to ruby-recovery-<build>.raw)
 #   <inputs>/donor/super.raw              AOSP Cuttlefish build 16373615 super partition (baseline zlib source)
 #   <inputs>/kernel/common/               AOSP kernel/common at the commit of the shipped 6.18.21-android17-5 kernel
 #   <inputs>/chromeos/lib/firmware/intel/avs/   Pixelbook audio DSP firmware (scripts/extract_chromeos_firmware.sh; see the note at the end)
 #
+# SKIP_DONOR=1 leaves out the Cuttlefish donor (only a baseline zlib for CPUs without AVX-VNNI).
 # Already present files are reused after their hash is checked; a hash that does not match stops the script.
 # Downloads: about 7.8 GB (recovery ZIP) + 1.2 GB (donor ZIP) + 0.3 GB (kernel source). Needs ~45 GB free.
 set -euo pipefail
@@ -38,13 +40,10 @@ checked() {	# <file> <expected sha256>
 	echo "$key" > "$stamp"
 }
 
-say "gbrunch $GBRUNCH_COMMIT"
-if [ ! -d "$IN/gbrunch/.git" ]; then
-	git init -q "$IN/gbrunch"
-	git -C "$IN/gbrunch" fetch -q --depth 1 "$GBRUNCH_URL" "$GBRUNCH_COMMIT"
-	git -C "$IN/gbrunch" -c advice.detachedHead=false checkout -q FETCH_HEAD
-fi
-[ "$(git -C "$IN/gbrunch" rev-parse HEAD)" = "$GBRUNCH_COMMIT" ] || { echo "gbrunch checkout is not at $GBRUNCH_COMMIT"; exit 1; }
+say "gbrunch $GBRUNCH_COMMIT (vendored, see third_party/gbrunch/README.md)"
+mkdir -p "$IN/gbrunch/dist" "$IN/gbrunch/tools"
+cp -p "$ROOT/third_party/gbrunch/dist/gbrunch-compatibility-assets-v7.tar.gz" "$IN/gbrunch/dist/"
+cp -p "$ROOT/third_party/gbrunch/tools/extend_vendor_policy.c" "$ROOT/third_party/gbrunch/tools/inspect_recovery.py" "$IN/gbrunch/tools/"
 checked "$IN/gbrunch/dist/gbrunch-compatibility-assets-v7.tar.gz" "$GBRUNCH_KIT_SHA"
 
 say "Googlebook recovery (ruby)"
@@ -89,6 +88,9 @@ fi
 ln -sfn "$(basename "$RAW")" "$LINK"
 
 say "AOSP Cuttlefish donor (16373615)"
+if [ "${SKIP_DONOR:-0}" = 1 ]; then
+	echo "skipped (SKIP_DONOR=1): libz stays Google's; the baseline zlib is only needed on CPUs without AVX-VNNI"
+else
 mkdir -p "$IN/donor"
 if [ ! -e "$IN/donor/super.raw" ]; then
 	DZ="$IN/donor/aosp_cf_img-16373615.zip"
@@ -118,6 +120,7 @@ PY
 	mv "$IN/donor/super.raw.part" "$IN/donor/super.raw"; rm -f "$IN/donor/super.img"
 fi
 [ -s "$IN/donor/super.raw" ]
+fi
 
 say "kernel/common $KERNEL_TAG"
 if [ "${ALLOW_LOCAL_KERNEL_TREE:-0}" = 1 ] && [ -d "$IN/kernel/common" ]; then

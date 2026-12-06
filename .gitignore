@@ -12,3 +12,9 @@
 *.log
 __pycache__/
 *.pyc
+# raw chrome://system exports (contain serials and account identifiers)
+/About System.mhtml
+*.mhtml
+.DS_Store
+# ChromeOS files copied off a device (not redistributable)
+/omnigul/

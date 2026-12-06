@@ -15,7 +15,14 @@ JOBS="${JOBS:-$(nproc)}"
 export KBUILD_GENDWARFKSYMS_STABLE=1
 export LOCALVERSION=
 export KBUILD_BUILD_USER=gb KBUILD_BUILD_HOST=gb KBUILD_BUILD_TIMESTAMP="Thu Jan  1 00:00:00 UTC 2026" KBUILD_BUILD_VERSION=1
-MAKE=(make -C "$K" O="$O" ARCH=x86_64 LLVM=1)
+# KERNEL_LLVM: the LLVM= make argument. Rust needs rustc and clang on the same LLVM major version for parts of the
+# shipped configuration (RUST_INLINE_HELPERS); rustc 1.91.1 uses LLVM 21, so where the default clang is newer
+# (Ubuntu 26.10 has clang 22), install clang-21/lld-21/llvm-21 and set KERNEL_LLVM=-21.
+MAKE=(make -C "$K" O="$O" ARCH=x86_64 LLVM="${KERNEL_LLVM:-1}")
+# arm64 build host (e.g. an Apple Silicon VM): host tools such as objtool and resolve_btfids include the system's
+# arm64 asm/ headers, which use __u128, alongside the tree's older tools/include/uapi/linux/types.h that lacks it.
+# Only programs that run on the build host are affected; the x86 kernel and its modules are unchanged.
+[ "$(uname -m)" = aarch64 ] && MAKE+=(HOSTCFLAGS="-D__u128=__uint128_t -D__s128=__int128_t")
 if command -v rustc >/dev/null; then
 	MAKE+=(RUSTC="$(command -v rustc)" BINDGEN="$(command -v bindgen)"
 	       RUST_LIB_SRC="$(rustc --print sysroot)/lib/rustlib/src/rust/library")
@@ -34,6 +41,17 @@ if [ ! -f "$O/.config" ] || [ "${RECONFIG:-0}" = 1 ]; then
 	"${MAKE[@]}" olddefconfig
 	python3 "$HERE/config_diff.py" "$CFG" "$O/.config" | tee "$O/config-delta.txt"
 fi
+# Kconfig drops options whose dependencies fail without a word, and a dropped option stays dropped in the reused
+# .config. Losing CONFIG_RUST takes the Rust ashmem driver with it: no /dev/ashmem, and every app that shares a
+# bitmap crashes (Google's setup wizard first). Stop instead of building such a kernel.
+for opt in RUST ASHMEM; do
+	if grep -q "^CONFIG_$opt=y" "$CFG" && ! grep -q "^CONFIG_$opt=y" "$O/.config"; then
+		echo "CONFIG_$opt is set in the shipped configuration but not in $O/.config."
+		echo "Check the Rust toolchain (make rustavailable; rustc 1.91.1, bindgen 0.72.1, see KERNEL_LLVM above),"
+		echo "then rebuild with RECONFIG=1."
+		exit 1
+	fi
+done
 # CONFIG_UNUSED_KSYMS_WHITELIST="abi_symbollist.raw": Kleaf generates this from the KMI symbol
 # lists. Reproduce it: every symbol name from gki/x86_64/symbols/*, one per line, sorted.
 awk '!/^[[:space:]]*(\[|#|$)/ { gsub(/[[:space:]]/, ""); print }' "$K"/gki/x86_64/symbols/* | sort -u > "$O/abi_symbollist.raw.new"
