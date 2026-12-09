@@ -47,10 +47,9 @@ It builds on [gbrunch](https://github.com/danbyumagic/gbrunch), which runs Googl
 It is slower than ChromeOS. Details: [docs/STATUS.md](docs/STATUS.md).
 
 > [!NOTE]
-> The build uses the newest Google build by default, because Google's setup makes you update. The last build tested on a
-> Pixelbook is 16658739 (October 2026): setup from a USB stick and from the internal storage. The table was made with the
-> older June 2026 build (16452207). Items in it were not all checked again on the new build. A newer build can fail, and
-> the build then says why.
+> The build uses the last Google build that was tested on a Pixelbook, 16658739 (October 2026): setup from a USB stick and
+> from the internal storage. The table was made with the older June 2026 build (16452207). Items in it were not all checked
+> again on the new build. Google's newer builds are not used by default, because they often need new kernel source.
 
 ## Pick your path
 

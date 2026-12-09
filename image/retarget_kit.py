@@ -30,7 +30,7 @@ policy rules refer to needs new rules. Those are not constants to be re-read, an
 Exit status: 0 compatible (output written when something had to change), 2 not compatible, 1 error.
 --allow-kernel-change (or ALLOW_KERNEL_CHANGE=1) turns the kernel check into a warning. Use it only to find out how far a
 build with another kernel gets; the image it makes will not match the kernel this repository builds.
-Needs dump.erofs (erofs-utils), which the build needs anyway.
+Needs dump.erofs with --cat (erofs-utils 1.8.5 or newer), which the build needs anyway.
 """
 import argparse
 import gzip
@@ -126,6 +126,17 @@ class Recovery:
         return b[4096:4096 + self.ir.u32(b, 8)]
 
 
+def erofs_tool_problem():
+    """Why dump.erofs cannot be used, or None. An old one fails on every file, which looks like a missing module."""
+    try:
+        r = subprocess.run(["dump.erofs", "--help"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    except OSError as e:
+        return "cannot run dump.erofs: %s" % e
+    if b"--cat" not in r.stdout:
+        return "dump.erofs is too old: it has no --cat option. Install erofs-utils 1.8.5 or newer (Ubuntu 26.04 has it)."
+    return None
+
+
 def kernel_release(kernel):
     """Release string of an x86 bzImage, from its setup header (kernel_version, offset 0x20e)."""
     if kernel[0x202:0x206] != b"HdrS":
@@ -200,6 +211,10 @@ def main():
     if not a.check and not a.output:
         ap.error("give an output directory, or --check")
     kit = a.kit_assets.resolve()
+    problem = erofs_tool_problem()
+    if problem:
+        print("retarget_kit: " + problem, file=sys.stderr)
+        return 1
 
     manifest = json.loads((kit / "native-assets.json").read_text())
     initrd_gz = (kit / "tool-initrd.gz").read_bytes()

@@ -64,9 +64,9 @@ After Wi-Fi, Google's setup asks Google whether a newer system image exists and 
 no `update_engine`, so an update can never be applied and that page is a dead end. Builds made from this repository from now on
 open the wizard's own "finish setup later" flow at first boot instead, which has no update step and goes on to Google sign-in
 (`GB_SETUP_DEFERRED`, on by default; `GB_SETUP_DEFERRED=0` at build time turns it off; nothing is sent to or blocked from Google).
-It was first seen working on another laptop (the Acer Chromebook Plus 515); **it has not yet been confirmed on a Pixelbook**, so
-please report what you see. An image built before this change still has the dead end, and a stock image has no way to reach adb
-before setup is finished, so rebuild from the current `main`.
+It was first seen working on another laptop (the Acer Chromebook Plus 515) and has since been confirmed on a Pixelbook
+([issue #2](https://github.com/codiumred/gbos-pixelbook/issues/2)). An image built before this change still has the dead end,
+and a stock image has no way to reach adb before setup is finished, so rebuild from the current `main`.
 
 **The installer restarts the Pixelbook instead of turning it off.**
 The install failed. Start the USB stick again. The menu shows the reason. The full log is in `/EFI/GBRUNCH/install-log.txt`

@@ -22,18 +22,26 @@ RECOVERY_RAW_SHA="$(sha256sum < "$SRC" | cut -d' ' -f1)"
 if [ ! -d "$W/kit" ]; then
 	mkdir -p "$W/kit" && tar -xzf "$KIT" -C "$W/kit" --strip-components=1
 fi
-# A work dir that was assembled from another recovery build must not be reused: the build would silently go on with
-# the old image. The assembler records the hash it was given in native.raw.manifest.json.
+# A work dir left by another recovery build must not be reused: the build would silently go on with the old image.
+# The assembler records the hash it was given in native.raw.manifest.json. A run that stopped before that (for example
+# on a build that does not fit) leaves only recovery.raw, so its hash is also noted in recovery.raw.sha256. Files with
+# neither record are of unknown origin and are made again.
+HAVE=""
 if [ -f "$W/native.raw.manifest.json" ]; then
 	HAVE="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("original_raw_sha256", ""))' "$W/native.raw.manifest.json")"
-	if [ "$HAVE" != "$RECOVERY_RAW_SHA" ]; then
-		echo "$W was assembled from another recovery build (${HAVE:0:12}); assembling the current one (${RECOVERY_RAW_SHA:0:12}) instead"
-		rm -rf "$W/native.raw" "$W/native.raw.manifest.json" "$W/native.raw.build-vm.log" "$W/native.raw.kit" "$W/recovery.raw"
+elif [ -f "$W/recovery.raw.sha256" ]; then
+	HAVE="$(cat "$W/recovery.raw.sha256")"
+fi
+if [ "$HAVE" != "$RECOVERY_RAW_SHA" ]; then
+	if [ -e "$W/recovery.raw" ] || [ -e "$W/native.raw" ]; then
+		echo "$W holds files from another or an unfinished run; starting again from the current recovery build (${RECOVERY_RAW_SHA:0:12})"
 	fi
+	rm -rf "$W/native.raw" "$W/native.raw.manifest.json" "$W/native.raw.build-vm.log" "$W/native.raw.kit" "$W/recovery.raw" "$W/recovery.raw.sha256"
 fi
 if [ ! -f "$W/recovery.raw" ]; then
 	echo "copying recovery image into the work dir (sparse)..."
 	cp --sparse=always "$SRC" "$W/recovery.raw.part" && mv "$W/recovery.raw.part" "$W/recovery.raw"
+	echo "$RECOVERY_RAW_SHA" > "$W/recovery.raw.sha256"
 fi
 if [ ! -f "$W/native.raw" ]; then
 	(cd "$W/kit/assets" && RECOVERY_RAW_SHA="$RECOVERY_RAW_SHA" python3 "$HERE/assemble_with_pin.py" --recovery-raw "$W/recovery.raw" \

@@ -3,8 +3,8 @@
 Tested on one Pixelbook (2017, i5-7Y57, 8 GB, board EVE) with Googlebook OS builds 16452207 and 16658739 (Lenovo
 "ruby" recovery, Android 17). "Verified" means seen on the device or in its logs.
 
-**Current build.** The build uses the newest build Google lists (`scripts/pins.sh` explains why). The last build tested on
-the device is 16658739 (CL3B.260622.276.R4, Android 17 SDK 37.1, security patch 2026-10-01). Google's setup needed it. It has the same kernel as the older build. On the
+**Current build.** The build uses the last build tested on the device (`scripts/pins.sh` explains why). That is
+16658739 (CL3B.260622.276.R4, Android 17 SDK 37.1, security patch 2026-10-01). It has the same kernel as the older build. On the
 Pixelbook, the author ran it from a USB stick and from the internal storage, finished Google's setup and uses it as normal.
 The detailed re-check of each item in the table below (sound, camera and so on) was done on the older build.
 

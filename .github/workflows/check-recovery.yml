@@ -18,6 +18,11 @@ on:
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Check the newest recovery build even if it is tested or already reported, and open no issue"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,6 +34,7 @@ jobs:
     timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
+      FORCE: ${{ inputs.force }}
     steps:
       - uses: actions/checkout@v4
 
@@ -40,6 +46,7 @@ jobs:
           echo "Google lists $LATEST_ID; last tested: $TESTED_BUILD"
           echo "build=$LATEST_BUILD" >> "$GITHUB_OUTPUT"
           echo "id=$LATEST_ID" >> "$GITHUB_OUTPUT"
+          if [ "$FORCE" = true ]; then echo "todo=yes" >> "$GITHUB_OUTPUT"; exit 0; fi
           if [ "$LATEST_BUILD" = "$TESTED_BUILD" ]; then echo "todo=no" >> "$GITHUB_OUTPUT"; exit 0; fi
           # one issue per build: skip a build that already has one, open or closed
           if gh issue list --state all --search "\"Recovery build $LATEST_BUILD\" in:title" --json number --jq 'length' | grep -qv '^0$'; then
@@ -50,12 +57,17 @@ jobs:
       - name: Check the new build
         if: steps.new.outputs.todo == 'yes'
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q erofs-utils
-          sudo mkdir -p /mnt/gb && sudo chown "$USER" /mnt/gb      # /mnt has far more free space than /
+          sudo mkdir -p /mnt/gb      # /mnt has far more free space than /
+          # In an Ubuntu 26.04 container: the runner's erofs-utils (1.7.1) has no "dump.erofs --cat", so it cannot read the image.
           set +e
-          INPUTS=/mnt/gb/inputs scripts/check_recovery.sh latest --cleanup 2>&1 | tee "$RUNNER_TEMP/check.log"
+          docker run --rm -v "$PWD:/repo:ro" -v /mnt/gb:/mnt/gb -e INPUTS=/mnt/gb/inputs ubuntu:26.04 bash -c '
+            { apt-get update -q && apt-get install -y -q ca-certificates curl erofs-utils python3; } > /tmp/apt.log 2>&1 \
+              || { tail -n 20 /tmp/apt.log; exit 1; }
+            bash /repo/scripts/check_recovery.sh latest --cleanup' 2>&1 | tee "$RUNNER_TEMP/check.log"
           rc=${PIPESTATUS[0]}
           set -e
+          # 0 = fits, 2 = does not fit. Anything else is a failed check: fail the job and open no issue, so it runs again.
+          case "$rc" in 0|2) ;; *) echo "the check itself failed (exit $rc)"; exit 1 ;; esac
           {
             if [ "$rc" = 0 ]; then
               echo "Recovery build ${{ steps.new.outputs.id }} fits this repository."
@@ -76,6 +88,7 @@ jobs:
             echo '```'
           } > "$RUNNER_TEMP/issue.md"
           if [ "$rc" = 0 ]; then t="fits"; else t="does NOT fit"; fi
+          if [ "$FORCE" = true ]; then echo "Dry run, no issue opened. It would be titled: $t"; cat "$RUNNER_TEMP/issue.md"; exit 0; fi
           gh issue create --title "Recovery build ${{ steps.new.outputs.build }}: $t" --body-file "$RUNNER_TEMP/issue.md"
 
   gbrunch:

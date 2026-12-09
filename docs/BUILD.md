@@ -13,7 +13,8 @@ The first build takes about 2 hours. A fast PC with a fast disk is quicker.
   ARM computers are untested and unlikely to work. The build puts programs made for the build PC into the image in a few
   places (the audio helper, the installer's busybox), so an ARM PC would need changes. One user tried Ubuntu arm64 on an
   Apple M1 and it did not work.
-- Linux (tested: Ubuntu 26.04) or Windows 10/11 with WSL2.
+- Linux (tested: Ubuntu 26.04) or Windows 10/11 with WSL2. The build needs `erofs-utils` 1.8.5 or newer. Ubuntu 24.04 has an
+  older one.
 - The Pixelbook's **audio firmware**, from Google's ChromeOS image or copied from your Pixelbook (see [below](#the-audio-firmware)).
 
 ## Windows only: install Linux (WSL2)
@@ -116,20 +117,20 @@ To use other folders, set `WORK=...` (work area) and `INPUTS=...` before you run
 
 ## Which Google build gets used
 
-`./build.sh` uses the **newest** recovery build that Google lists for the Lenovo "ruby". Google's setup makes you update when
-it finds an old build, so an old build is of no use to you. `scripts/fetch_inputs.sh` asks Google's catalog, downloads that
-build and checks the ZIP against the MD5 in the catalog. It keeps each build in its own file (`ruby-recovery-<build>.raw`);
-delete the old ones when you need the space.
+`./build.sh` uses the **last tested** recovery build of the Lenovo "ruby" (`TESTED_BUILD` in `scripts/pins.sh`). Google's newer
+builds often have a new kernel, and the build cannot use those until the kernel source in this repository moves to it.
+`scripts/fetch_inputs.sh` downloads the build and checks the image against its pinned hash. It keeps each build in its own
+file (`ruby-recovery-<build>.raw`); delete the old ones when you need the space.
 
 To use another build, set `RECOVERY_BUILD`:
 
 ```sh
-RECOVERY_BUILD=16658739 ./build.sh     # a specific build (the last one tested on a Pixelbook)
-RECOVERY_BUILD=latest ./build.sh       # the default
+RECOVERY_BUILD=latest ./build.sh       # the newest build in Google's catalog
+RECOVERY_BUILD=16452207 ./build.sh     # a specific build
 ```
 
-If you run `./build.sh` again after Google released a new build, it notices, downloads the new one and assembles it again. You
-do not have to delete anything. If Google's catalog cannot be read, the build falls back to the last tested build and says so.
+If you change builds, the next run downloads the new one and assembles it again. You do not have to delete anything. With
+`latest`, if Google's catalog cannot be read, the build falls back to the last tested build and says so.
 
 Only the last tested build (`TESTED_BUILD` in `scripts/pins.sh`) has pinned hashes. Any other build is checked in a different
 way, and you build it at your own risk: Google can change a build in ways nobody here has seen.

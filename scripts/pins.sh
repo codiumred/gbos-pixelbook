@@ -1,17 +1,19 @@
 # Versions of the Google software this build starts from. Sourced by scripts/fetch_inputs.sh, scripts/check_recovery.sh
 # and kernel/build.sh.
 #
-# Google's recovery image (Lenovo "ruby") is NOT pinned. Google's setup makes you update when it sees an old build, so an
-# old pin only gets in the way. By default ./build.sh uses the newest build Google's catalog lists
-# (scripts/resolve_recovery.sh). It checks the download against the MD5 in the catalog, and image/retarget_kit.py checks
-# that the image still fits what this repository builds (the kernel, and the modules the assembler copies).
+# By default ./build.sh uses the TESTED build of Google's recovery image (Lenovo "ruby") below: Google's newer builds often
+# ship a new kernel, which this repository cannot use until the kernel lines further down are moved to it.
 #
-#   RECOVERY_BUILD=latest      (default) the newest build in Google's catalog
-#   RECOVERY_BUILD=16658739    a specific build; the tested one below is also checked against its hashes
+#   RECOVERY_BUILD=tested      (default) TESTED_BUILD, checked against its hashes
+#   RECOVERY_BUILD=latest      the newest build in Google's catalog (scripts/resolve_recovery.sh)
+#   RECOVERY_BUILD=<number>    a specific build
 #
-# TESTED_*: the last build that was tested on a Pixelbook. It is the fallback when the catalog cannot be read, and its
-# hashes are enforced when it is the one chosen. Record a newer one with scripts/check_recovery.sh <build> --record-tested
-# after you tested it on the device.
+# A build other than the tested one is checked against the MD5 in Google's catalog when the catalog lists it, and
+# image/retarget_kit.py checks that the image fits what this repository builds (the kernel, and the modules the assembler
+# copies).
+#
+# TESTED_*: the last build that was tested on a Pixelbook. Record a newer one with
+# scripts/check_recovery.sh <build> --record-tested after you tested it on the device.
 #   build 16658739 = CL3B.260622.276.R4, Android 17, SDK 37.1, security patch 2026-10-01, built 2026-10-20.
 #   Previous build: 16452207 = CL3B.260622.271.R1, raw 4f4490415d4db0721fa99ad10abd64b1b05c284b6c0e413907da948561de8c9e
 TESTED_BUILD=16658739

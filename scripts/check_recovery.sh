@@ -9,7 +9,7 @@
 #                    you built that image and tested it on a Pixelbook.
 #   --cleanup        delete the downloaded files afterwards (for CI; they are 8 GB)
 #
-# You do not need this to build: ./build.sh takes the newest build by itself. This is for finding out beforehand whether a
+# You do not need this to build: ./build.sh takes the tested build by itself. This is for finding out whether a newer
 # build will work, and for the weekly GitHub check (.github/workflows/check-recovery.yml).
 #
 # It downloads the recovery ZIP (the same files ./build.sh uses), checks it against the MD5 in Google's catalog, extracts the
@@ -18,7 +18,7 @@
 #
 # Exit status: 0 usable, 2 not usable (the message says why; the usual reason is a new kernel), 1 error.
 # "Usable" means the assembly inputs fit. It does not mean the build or the boot were tried.
-# Needs: python3, curl, git, dump.erofs (erofs-utils), about 10 GB free.
+# Needs: python3, curl, dump.erofs (erofs-utils 1.8.5 or newer), about 30 GB free.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IN="${INPUTS:-$HOME/googlebook-pixelbook/inputs}"
@@ -45,7 +45,7 @@ ZIP="$IN/recovery/ruby-recovery-$RECOVERY_BUILD.zip"; RAW="$IN/recovery/ruby-rec
 if [ ! -e "$RAW" ]; then
 	say "download"
 	if [ ! -e "$ZIP" ]; then
-		curl -fL --retry 3 -C - -o "$ZIP.part" "$RECOVERY_URL"
+		curl -fL --retry 3 -C - $([ -t 2 ] || echo --no-progress-meter) -o "$ZIP.part" "$RECOVERY_URL"
 		mv "$ZIP.part" "$ZIP"
 	fi
 	if [ -n "$RECOVERY_ZIP_MD5" ]; then
@@ -79,7 +79,11 @@ set -e
 if [ "$CLEANUP" = 1 ]; then rm -f "$RAW" "$RAW.part"; fi
 if [ "$RC" -ne 0 ]; then
 	echo
-	echo "Build $RECOVERY_BUILD cannot be used by this repository as it is."
+	if [ "$RC" = 2 ]; then
+		echo "Build $RECOVERY_BUILD cannot be used by this repository as it is."
+	else
+		echo "Build $RECOVERY_BUILD could not be checked (see the error above)."
+	fi
 	exit "$RC"
 fi
 echo

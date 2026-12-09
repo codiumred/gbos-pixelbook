@@ -1,6 +1,6 @@
 # Decide which Google recovery build to use. Source it after scripts/pins.sh (it needs $ROOT and the TESTED_* pins).
 #
-#   RECOVERY_BUILD=latest|<build number>     (default: latest)
+#   RECOVERY_BUILD=tested|latest|<build number>     (default: tested, TESTED_BUILD in scripts/pins.sh)
 #
 # Sets:
 #   RECOVERY_BUILD    the build number
@@ -10,8 +10,9 @@
 #   RECOVERY_ZIP_SHA, RECOVERY_RAW_SHA   the pinned hashes; set only when the build is the tested one (else empty)
 #
 # "latest" asks Google's catalog. If the catalog cannot be read, the tested build is used and a warning says so.
-_want="${RECOVERY_BUILD:-latest}"
-case "$_want" in latest) ;; ''|*[!0-9]*) echo "RECOVERY_BUILD must be 'latest' or a build number, not '$_want'"; exit 1 ;; esac
+_want="${RECOVERY_BUILD:-tested}"
+[ "$_want" = tested ] && _want="$TESTED_BUILD"
+case "$_want" in latest) ;; ''|*[!0-9]*) echo "RECOVERY_BUILD must be 'tested', 'latest' or a build number, not '$_want'"; exit 1 ;; esac
 LATEST_BUILD=""; LATEST_ID=""; LATEST_ZIP_MD5=""
 if _cat="$(python3 "$ROOT/scripts/recovery_catalog.py" ruby 2>/dev/null)" && [ -n "$_cat" ]; then
 	eval "$_cat"      # LATEST_BUILD, LATEST_ID, LATEST_URL, LATEST_ZIP_MD5, LATEST_DATE
